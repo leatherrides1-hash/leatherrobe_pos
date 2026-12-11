@@ -1,0 +1,12 @@
+{
+  "name": "leatherrobe-pos-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LeatherRobeInds Offline-First POS & Retail Management System",
+  "scripts": {
+    "dev:desktop": "npm.cmd --prefix apps/desktop run tauri dev",
+    "build:desktop": "npm.cmd --prefix apps/desktop run tauri build",
+    "test:desktop-ui": "npm.cmd --prefix apps/desktop run test",
+    "test:rust": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml"
+  }
+}
