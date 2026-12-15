@@ -1,15 +1,38 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileText, LayoutDashboard, LogOut, Shield, Users, Lock } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Building2,
+  FileText,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Package,
+  Shield,
+  Tag,
+  Users,
+} from 'lucide-react';
 import { api, ApiError } from './api/client';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { SetupWizard } from './features/auth/SetupWizard';
+import { CatalogPanel } from './features/catalog/CatalogPanel';
+import { InventoryPanel } from './features/inventory/InventoryPanel';
+import { LocationsPanel } from './features/locations/LocationsPanel';
 import { AuditLogsPanel } from './features/security/AuditLogsPanel';
 import { RolesPanel } from './features/security/RolesPanel';
 import { SecurityOverview } from './features/security/SecurityOverview';
 import { UsersPanel } from './features/security/UsersPanel';
+import { TransfersPanel } from './features/transfers/TransfersPanel';
 import type { BootstrapStatusDto, LocationDto, SessionDto } from './types/phase1';
 
-type TabKey = 'overview' | 'users' | 'roles' | 'audit';
+type TabKey =
+  | 'overview'
+  | 'catalog'
+  | 'inventory'
+  | 'transfers'
+  | 'locations'
+  | 'users'
+  | 'roles'
+  | 'audit';
 
 const SESSION_STORAGE_KEY = 'leatherrobe_session_token';
 
@@ -17,9 +40,23 @@ export const App: React.FC = () => {
   const [bootstrap, setBootstrap] = useState<BootstrapStatusDto | null>(null);
   const [session, setSession] = useState<SessionDto | null>(null);
   const [locations, setLocations] = useState<LocationDto[]>([]);
+  const [lowStockCount, setLowStockCount] = useState<number>(0);
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const refreshLowStock = useCallback(async (activeSession: SessionDto | null) => {
+    if (!activeSession || !activeSession.permissions.includes('inventory.view')) {
+      setLowStockCount(0);
+      return;
+    }
+    try {
+      const count = await api.countLowStock(activeSession.sessionToken, activeSession.locationId);
+      setLowStockCount(count);
+    } catch {
+      setLowStockCount(0);
+    }
+  }, []);
 
   const loadInitialState = useCallback(async () => {
     setLoading(true);
@@ -34,6 +71,7 @@ export const App: React.FC = () => {
         try {
           const activeSession = await api.getCurrentSession(savedToken);
           setSession(activeSession);
+          void refreshLowStock(activeSession);
         } catch {
           window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
           setSession(null);
@@ -44,7 +82,7 @@ export const App: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshLowStock]);
 
   useEffect(() => {
     void loadInitialState();
@@ -57,6 +95,7 @@ export const App: React.FC = () => {
     const refreshedBoot = await api.getBootstrapStatus();
     setBootstrap(refreshedBoot);
     setLocations(refreshedBoot.locations);
+    void refreshLowStock(newSession);
   };
 
   const handleLogout = async () => {
@@ -108,12 +147,43 @@ export const App: React.FC = () => {
     return <LoginScreen bootstrap={bootstrap} onLoggedIn={handleAuthenticated} />;
   }
 
-  const navItems: { key: TabKey; label: string; icon: React.ReactNode; visible: boolean }[] = [
+  const navItems: {
+    key: TabKey;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+    visible: boolean;
+  }[] = [
     {
       key: 'overview',
       label: 'Overview',
       icon: <LayoutDashboard className="w-4 h-4" />,
       visible: true,
+    },
+    {
+      key: 'catalog',
+      label: 'Products & SKUs',
+      icon: <Tag className="w-4 h-4" />,
+      visible: session.permissions.includes('catalog.view'),
+    },
+    {
+      key: 'inventory',
+      label: 'Inventory & Stock',
+      icon: <Package className="w-4 h-4" />,
+      badge: lowStockCount > 0 ? lowStockCount : undefined,
+      visible: session.permissions.includes('inventory.view'),
+    },
+    {
+      key: 'transfers',
+      label: 'Stock Transfers',
+      icon: <ArrowLeftRight className="w-4 h-4" />,
+      visible: session.permissions.includes('transfers.view'),
+    },
+    {
+      key: 'locations',
+      label: 'Locations',
+      icon: <Building2 className="w-4 h-4" />,
+      visible: session.permissions.includes('locations.view'),
     },
     {
       key: 'users',
@@ -157,14 +227,28 @@ export const App: React.FC = () => {
                   key={item.key}
                   type="button"
                   onClick={() => setActiveTab(item.key)}
-                  className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold transition cursor-pointer ${
                     activeTab === item.key
                       ? 'bg-amber-600 text-stone-950'
                       : 'text-stone-300 hover:bg-stone-800'
                   }`}
                 >
-                  {item.icon}
-                  {item.label}
+                  <span className="flex items-center gap-2.5">
+                    {item.icon}
+                    {item.label}
+                  </span>
+                  {item.badge !== undefined && (
+                    <span
+                      title="Low-stock alerts at this location"
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        activeTab === item.key
+                          ? 'bg-stone-950 text-amber-400'
+                          : 'bg-amber-600/25 text-amber-300 border border-amber-500/40'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               ))}
           </nav>
@@ -191,6 +275,17 @@ export const App: React.FC = () => {
       <main className="flex-1 p-6 overflow-y-auto">
         {activeTab === 'overview' && (
           <SecurityOverview session={session} locations={locations} />
+        )}
+        {activeTab === 'catalog' && <CatalogPanel session={session} />}
+        {activeTab === 'inventory' && <InventoryPanel session={session} />}
+        {activeTab === 'transfers' && <TransfersPanel session={session} />}
+        {activeTab === 'locations' && (
+          <LocationsPanel
+            session={session}
+            onLocationsChanged={() => {
+              void api.getBootstrapStatus().then((b) => setLocations(b.locations));
+            }}
+          />
         )}
         {activeTab === 'users' && <UsersPanel session={session} />}
         {activeTab === 'roles' && <RolesPanel session={session} />}

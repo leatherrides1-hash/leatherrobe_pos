@@ -11,6 +11,20 @@ use crate::services::auth_service::{
     self, BootstrapStatusDto, ChangePasswordInput, InitializeAdminInput, LocationDto, LoginInput,
     ManagerApprovalDto, ManagerApprovalInput, SessionDto,
 };
+use crate::services::catalog_service::{
+    self, CategoryDto, ProductDto, ProductListFilter, ProductListPage, SaveCategoryInput,
+    SaveProductInput, VariantSearchInput, VariantSearchResultDto,
+};
+use crate::services::inventory_service::{
+    self, AdjustmentResultDto, CreateAdjustmentInput, LedgerVerificationDto, MovementFilter,
+    MovementPage, StockLevelFilter, StockLevelPage,
+};
+use crate::services::location_service::{self, SaveLocationInput};
+use crate::services::transfer_service::{
+    self, CancelTransferInput, CreateTransferInput, DispatchTransferInput, ReceiveTransferInput,
+    TransferDetailDto, TransferListFilter, TransferNoteInput, TransferPage,
+    UpdateTransferDraftInput,
+};
 
 fn lock_conn<'a>(state: &'a State<'_, DbState>) -> AppResult<std::sync::MutexGuard<'a, rusqlite::Connection>> {
     state
@@ -143,4 +157,213 @@ pub fn list_audit_logs(
 ) -> AppResult<AuditLogPage> {
     let conn = lock_conn(&state)?;
     admin_service::list_audit_logs(&conn, &session_token, filter)
+}
+
+#[tauri::command]
+pub fn save_location(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: SaveLocationInput,
+) -> AppResult<LocationDto> {
+    let mut conn = lock_conn(&state)?;
+    location_service::save_location(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_categories(
+    state: State<'_, DbState>,
+    session_token: String,
+    include_inactive: bool,
+) -> AppResult<Vec<CategoryDto>> {
+    let conn = lock_conn(&state)?;
+    catalog_service::list_categories(&conn, &session_token, include_inactive)
+}
+
+#[tauri::command]
+pub fn save_category(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: SaveCategoryInput,
+) -> AppResult<CategoryDto> {
+    let mut conn = lock_conn(&state)?;
+    catalog_service::save_category(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_products(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ProductListFilter,
+) -> AppResult<ProductListPage> {
+    let conn = lock_conn(&state)?;
+    catalog_service::list_products(&conn, &session_token, filter)
+}
+
+#[tauri::command]
+pub fn get_product(
+    state: State<'_, DbState>,
+    session_token: String,
+    product_id: String,
+) -> AppResult<ProductDto> {
+    let conn = lock_conn(&state)?;
+    catalog_service::get_product(&conn, &session_token, &product_id)
+}
+
+#[tauri::command]
+pub fn suggest_product_code(
+    state: State<'_, DbState>,
+    session_token: String,
+    category_id: String,
+) -> AppResult<String> {
+    let conn = lock_conn(&state)?;
+    catalog_service::suggest_product_code(&conn, &session_token, &category_id)
+}
+
+#[tauri::command]
+pub fn search_variants(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: VariantSearchInput,
+) -> AppResult<Vec<VariantSearchResultDto>> {
+    let conn = lock_conn(&state)?;
+    catalog_service::search_variants(&conn, &session_token, input)
+}
+
+#[tauri::command]
+pub fn save_product(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: SaveProductInput,
+) -> AppResult<ProductDto> {
+    let mut conn = lock_conn(&state)?;
+    catalog_service::save_product(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_stock_levels(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: StockLevelFilter,
+) -> AppResult<StockLevelPage> {
+    let conn = lock_conn(&state)?;
+    inventory_service::list_stock_levels(&conn, &session_token, filter)
+}
+
+#[tauri::command]
+pub fn count_low_stock(
+    state: State<'_, DbState>,
+    session_token: String,
+    location_id: Option<String>,
+) -> AppResult<i64> {
+    let conn = lock_conn(&state)?;
+    inventory_service::count_low_stock(&conn, &session_token, location_id)
+}
+
+#[tauri::command]
+pub fn list_movements(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: MovementFilter,
+) -> AppResult<MovementPage> {
+    let conn = lock_conn(&state)?;
+    inventory_service::list_movements(&conn, &session_token, filter)
+}
+
+#[tauri::command]
+pub fn create_adjustment(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CreateAdjustmentInput,
+) -> AppResult<AdjustmentResultDto> {
+    let mut conn = lock_conn(&state)?;
+    inventory_service::create_adjustment(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn verify_inventory_ledger(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<LedgerVerificationDto> {
+    let conn = lock_conn(&state)?;
+    inventory_service::verify_inventory_ledger(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn list_transfers(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: TransferListFilter,
+) -> AppResult<TransferPage> {
+    let conn = lock_conn(&state)?;
+    transfer_service::list_transfers(&conn, &session_token, filter)
+}
+
+#[tauri::command]
+pub fn get_transfer(
+    state: State<'_, DbState>,
+    session_token: String,
+    transfer_id: String,
+) -> AppResult<TransferDetailDto> {
+    let conn = lock_conn(&state)?;
+    transfer_service::get_transfer(&conn, &session_token, &transfer_id)
+}
+
+#[tauri::command]
+pub fn create_transfer(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CreateTransferInput,
+) -> AppResult<TransferDetailDto> {
+    let mut conn = lock_conn(&state)?;
+    transfer_service::create_transfer(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn update_transfer_draft(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: UpdateTransferDraftInput,
+) -> AppResult<TransferDetailDto> {
+    let mut conn = lock_conn(&state)?;
+    transfer_service::update_transfer_draft(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn approve_transfer(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: TransferNoteInput,
+) -> AppResult<TransferDetailDto> {
+    let mut conn = lock_conn(&state)?;
+    transfer_service::approve_transfer(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn dispatch_transfer(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: DispatchTransferInput,
+) -> AppResult<TransferDetailDto> {
+    let mut conn = lock_conn(&state)?;
+    transfer_service::dispatch_transfer(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn receive_transfer(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: ReceiveTransferInput,
+) -> AppResult<TransferDetailDto> {
+    let mut conn = lock_conn(&state)?;
+    transfer_service::receive_transfer(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn cancel_transfer(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CancelTransferInput,
+) -> AppResult<TransferDetailDto> {
+    let mut conn = lock_conn(&state)?;
+    transfer_service::cancel_transfer(&mut conn, &state.device_id, &session_token, input)
 }

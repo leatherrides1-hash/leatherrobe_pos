@@ -10,6 +10,18 @@ import type {
   SessionDto,
   UserDto,
 } from '../types/phase1';
+import type {
+  AdjustmentResultDto,
+  CategoryDto,
+  LedgerVerificationDto,
+  MovementPage,
+  ProductDto,
+  ProductListPage,
+  StockLevelPage,
+  TransferDetailDto,
+  TransferPage,
+  VariantSearchResultDto,
+} from '../types/phase2';
 
 export class ApiError extends Error {
   readonly code: string;
@@ -123,4 +135,188 @@ export const api = {
       offset?: number;
     },
   ) => call<AuditLogPage>('list_audit_logs', { sessionToken, filter }),
+
+  saveLocation: (
+    sessionToken: string,
+    input: {
+      locationId?: string;
+      code?: string;
+      name: string;
+      locationType?: 'FACTORY' | 'WAREHOUSE' | 'OUTLET';
+      invoicePrefix?: string;
+      address: string;
+      phone: string;
+      isActive: boolean;
+    },
+  ) => call<LocationDto>('save_location', { sessionToken, input }),
+
+  listCategories: (sessionToken: string, includeInactive = false) =>
+    call<CategoryDto[]>('list_categories', { sessionToken, includeInactive }),
+
+  saveCategory: (
+    sessionToken: string,
+    input: {
+      categoryId?: string;
+      code?: string;
+      name: string;
+      sortOrder: number;
+      isActive: boolean;
+    },
+  ) => call<CategoryDto>('save_category', { sessionToken, input }),
+
+  listProducts: (
+    sessionToken: string,
+    filter: {
+      search?: string;
+      categoryId?: string;
+      includeInactive?: boolean;
+      limit?: number;
+      offset?: number;
+    },
+  ) => call<ProductListPage>('list_products', { sessionToken, filter }),
+
+  getProduct: (sessionToken: string, productId: string) =>
+    call<ProductDto>('get_product', { sessionToken, productId }),
+
+  suggestProductCode: (sessionToken: string, categoryId: string) =>
+    call<string>('suggest_product_code', { sessionToken, categoryId }),
+
+  searchVariants: (
+    sessionToken: string,
+    input: {
+      query: string;
+      locationId?: string;
+      includeInactive?: boolean;
+      limit?: number;
+    },
+  ) => call<VariantSearchResultDto[]>('search_variants', { sessionToken, input }),
+
+  saveProduct: (
+    sessionToken: string,
+    input: {
+      productId?: string;
+      categoryId: string;
+      name: string;
+      description: string;
+      material: string;
+      isActive: boolean;
+      variants: {
+        id?: string;
+        sku: string;
+        size: string;
+        colour: string;
+        costPricePaisa?: number;
+        retailPricePaisa: number;
+        wholesalePricePaisa: number;
+        reorderLevel: number;
+        isActive: boolean;
+      }[];
+    },
+  ) => call<ProductDto>('save_product', { sessionToken, input }),
+
+  listStockLevels: (
+    sessionToken: string,
+    filter: {
+      locationId?: string;
+      search?: string;
+      categoryId?: string;
+      lowStockOnly?: boolean;
+      includeZero?: boolean;
+      limit?: number;
+      offset?: number;
+    },
+  ) => call<StockLevelPage>('list_stock_levels', { sessionToken, filter }),
+
+  countLowStock: (sessionToken: string, locationId?: string) =>
+    call<number>('count_low_stock', { sessionToken, locationId }),
+
+  listMovements: (
+    sessionToken: string,
+    filter: {
+      locationId?: string;
+      variantId?: string;
+      movementType?: string;
+      referenceId?: string;
+      search?: string;
+      fromUtc?: string;
+      toUtc?: string;
+      limit?: number;
+      offset?: number;
+    },
+  ) => call<MovementPage>('list_movements', { sessionToken, filter }),
+
+  createAdjustment: (
+    sessionToken: string,
+    input: {
+      reasonCode: string;
+      notes: string;
+      items: { variantId: string; qtyDelta: number }[];
+      managerApprovalId?: string;
+    },
+  ) => call<AdjustmentResultDto>('create_adjustment', { sessionToken, input }),
+
+  verifyInventoryLedger: (sessionToken: string) =>
+    call<LedgerVerificationDto>('verify_inventory_ledger', { sessionToken }),
+
+  listTransfers: (
+    sessionToken: string,
+    filter: {
+      status?: string;
+      locationId?: string;
+      search?: string;
+      limit?: number;
+      offset?: number;
+    },
+  ) => call<TransferPage>('list_transfers', { sessionToken, filter }),
+
+  getTransfer: (sessionToken: string, transferId: string) =>
+    call<TransferDetailDto>('get_transfer', { sessionToken, transferId }),
+
+  createTransfer: (
+    sessionToken: string,
+    input: {
+      fromLocationId: string;
+      toLocationId: string;
+      notes: string;
+      items: { variantId: string; qty: number }[];
+    },
+  ) => call<TransferDetailDto>('create_transfer', { sessionToken, input }),
+
+  updateTransferDraft: (
+    sessionToken: string,
+    input: {
+      transferId: string;
+      notes: string;
+      items: { variantId: string; qty: number }[];
+    },
+  ) => call<TransferDetailDto>('update_transfer_draft', { sessionToken, input }),
+
+  approveTransfer: (
+    sessionToken: string,
+    input: { transferId: string; notes: string },
+  ) => call<TransferDetailDto>('approve_transfer', { sessionToken, input }),
+
+  dispatchTransfer: (
+    sessionToken: string,
+    input: {
+      transferId: string;
+      notes: string;
+      items: { itemId: string; dispatchedQty: number }[];
+    },
+  ) => call<TransferDetailDto>('dispatch_transfer', { sessionToken, input }),
+
+  receiveTransfer: (
+    sessionToken: string,
+    input: {
+      transferId: string;
+      notes: string;
+      items: { itemId: string; receivedQty: number; discrepancyNote: string }[];
+      managerApprovalId?: string;
+    },
+  ) => call<TransferDetailDto>('receive_transfer', { sessionToken, input }),
+
+  cancelTransfer: (
+    sessionToken: string,
+    input: { transferId: string; reason: string },
+  ) => call<TransferDetailDto>('cancel_transfer', { sessionToken, input }),
 };

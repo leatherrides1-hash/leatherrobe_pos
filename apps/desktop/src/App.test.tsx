@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { App } from './App';
-import { formatBpsPercent, formatPkr } from './utils/money';
+import { formatBpsPercent, formatPkr, paisaToInput, parsePkrToPaisa } from './utils/money';
 
 const invokeMock = vi.fn();
 
@@ -21,6 +21,11 @@ describe('Phase 1 Desktop UI & Money Utilities', () => {
     expect(formatPkr(-999)).toBe('-Rs. 9.99');
     expect(formatBpsPercent(500)).toBe('5%');
     expect(formatBpsPercent(1250)).toBe('12.50%');
+    expect(parsePkrToPaisa('2,500.50')).toBe(250050);
+    expect(parsePkrToPaisa('1500')).toBe(150000);
+    expect(parsePkrToPaisa('-10')).toBeNull();
+    expect(paisaToInput(250050)).toBe('2500.50');
+    expect(paisaToInput(150000)).toBe('1500');
   });
 
   it('shows initial setup wizard when needsInitialSetup is true', async () => {

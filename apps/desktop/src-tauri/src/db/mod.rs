@@ -1,7 +1,8 @@
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 use crate::error::AppResult;
 use crate::ids::{new_id, utc_now_iso};
@@ -13,7 +14,10 @@ pub struct DbState {
     pub db_path: String,
 }
 
-const MIGRATIONS: &[(&str, &str)] = &[("0001_phase1_core", include_str!("../../migrations/0001_phase1_core.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_phase1_core", include_str!("../../migrations/0001_phase1_core.sql")),
+    ("0002_phase2_inventory", include_str!("../../migrations/0002_phase2_inventory.sql")),
+];
 
 struct PermissionSeed {
     code: &'static str,
@@ -32,11 +36,12 @@ const PERMISSIONS: &[PermissionSeed] = &[
     PermissionSeed { code: "audit.view", module: "Security", description: "Inspect immutable audit logs" },
     PermissionSeed { code: "catalog.view", module: "Catalog", description: "View products, categories, and SKU variants" },
     PermissionSeed { code: "catalog.manage", module: "Catalog", description: "Create or update products, categories, and SKU variants" },
+    PermissionSeed { code: "catalog.view_cost", module: "Catalog", description: "See and edit product cost prices and stock valuation" },
     PermissionSeed { code: "inventory.view", module: "Inventory", description: "View branch stock balances and movements" },
     PermissionSeed { code: "inventory.adjust", module: "Inventory", description: "Create stock adjustments" },
     PermissionSeed { code: "transfers.view", module: "Transfers", description: "View stock transfers" },
     PermissionSeed { code: "transfers.create", module: "Transfers", description: "Draft stock transfer requests" },
-    PermissionSeed { code: "transfers.approve", module: "Transfers", description: "Approve stock transfers" },
+    PermissionSeed { code: "transfers.approve", module: "Transfers", description: "Approve or cancel stock transfers" },
     PermissionSeed { code: "transfers.dispatch", module: "Transfers", description: "Dispatch stock transfers" },
     PermissionSeed { code: "transfers.receive", module: "Transfers", description: "Confirm stock transfer receipt" },
     PermissionSeed { code: "pos.checkout", module: "POS", description: "Process POS sales and print receipts" },
@@ -79,6 +84,7 @@ const ROLES: &[RoleSeed] = &[
             "audit.view",
             "catalog.view",
             "catalog.manage",
+            "catalog.view_cost",
             "inventory.view",
             "inventory.adjust",
             "transfers.view",
@@ -106,6 +112,7 @@ const ROLES: &[RoleSeed] = &[
             "locations.view",
             "catalog.view",
             "inventory.view",
+            "transfers.view",
             "pos.checkout",
             "cash.manage",
             "customers.manage",
@@ -119,6 +126,7 @@ const ROLES: &[RoleSeed] = &[
             "locations.view",
             "catalog.view",
             "catalog.manage",
+            "catalog.view_cost",
             "inventory.view",
             "inventory.adjust",
             "transfers.view",
@@ -137,6 +145,7 @@ const ROLES: &[RoleSeed] = &[
             "locations.view",
             "audit.view",
             "catalog.view",
+            "catalog.view_cost",
             "inventory.view",
             "transfers.view",
             "expenses.manage",
@@ -146,14 +155,27 @@ const ROLES: &[RoleSeed] = &[
     },
 ];
 
+/// The seven product categories required by the business. These are structural reference data
+/// (not sample data); administrators can rename, re-order, or deactivate them, and add more.
+const CATEGORIES: &[(&str, &str, i64)] = &[
+    ("JKT", "Leather Jackets", 10),
+    ("BAG", "Leather Bags", 20),
+    ("WAL", "Leather Wallets", 30),
+    ("BLT", "Leather Belts", 40),
+    ("SHO", "Leather Shoes", 50),
+    ("ACC", "Leather Accessories", 60),
+    ("OTH", "Other Products", 70),
+];
+
 /// Opens the SQLite database at `path` (or `:memory:` in tests), applies durability PRAGMAs,
-/// runs pending migrations, and seeds structural roles/permissions/initial locations.
+/// runs pending migrations, and seeds structural roles/permissions/categories/initial locations.
 pub fn init_database(path: Option<&Path>) -> AppResult<DbState> {
     let (mut conn, db_path_str) = match path {
         Some(p) => {
             if let Some(parent) = p.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| crate::error::AppError::Internal(format!("Failed to create DB directory: {e}")))?;
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    crate::error::AppError::Internal(format!("Failed to create DB directory: {e}"))
+                })?;
             }
             (Connection::open(p)?, p.to_string_lossy().to_string())
         }
@@ -190,12 +212,11 @@ fn run_migrations(conn: &mut Connection) -> AppResult<()> {
     )?;
 
     for (version, sql) in MIGRATIONS {
-        let already_applied: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
-                params![version],
-                |row| row.get(0),
-            )?;
+        let already_applied: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
+            params![version],
+            |row| row.get(0),
+        )?;
 
         if !already_applied {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -214,77 +235,90 @@ fn seed_structural_data(conn: &mut Connection) -> AppResult<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let now = utc_now_iso();
 
-    // Ensure every permission exists (idempotent so future phases can add permissions cleanly)
+    // 1. Permissions: insert new ones, refresh descriptions of existing ones.
+    let mut newly_added_permissions: HashSet<&str> = HashSet::new();
     for perm in PERMISSIONS {
-        tx.execute(
-            "INSERT INTO permissions (id, code, module, description)
-             VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(code) DO UPDATE SET module = excluded.module, description = excluded.description",
-            params![new_id(), perm.code, perm.module, perm.description],
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM permissions WHERE code = ?1)",
+            params![perm.code],
+            |r| r.get(0),
         )?;
+        if exists {
+            tx.execute(
+                "UPDATE permissions SET module = ?2, description = ?3 WHERE code = ?1",
+                params![perm.code, perm.module, perm.description],
+            )?;
+        } else {
+            tx.execute(
+                "INSERT INTO permissions (id, code, module, description) VALUES (?1, ?2, ?3, ?4)",
+                params![new_id(), perm.code, perm.module, perm.description],
+            )?;
+            newly_added_permissions.insert(perm.code);
+        }
     }
 
-    // Seed system roles if not present
+    // 2. Roles: create missing system roles. Default grants are applied only to newly created
+    //    roles or for newly introduced permissions, so an administrator's customisations
+    //    (e.g. removing a permission from CASHIER) are never silently reverted on upgrade.
     for role in ROLES {
         let existing_role_id: Option<String> = tx
-            .query_row(
-                "SELECT id FROM roles WHERE name = ?1",
-                params![role.name],
-                |r| r.get(0),
-            )
-            .ok();
+            .query_row("SELECT id FROM roles WHERE name = ?1", params![role.name], |r| r.get(0))
+            .optional()?;
 
-        let role_id = if let Some(id) = existing_role_id {
-            id
-        } else {
-            let id = new_id();
-            tx.execute(
-                "INSERT INTO roles (id, name, description, max_discount_bps, is_system, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)",
-                params![id, role.name, role.description, role.max_discount_bps, now],
-            )?;
-            if role.name == "ADMIN" {
+        let (role_id, is_new_role) = match existing_role_id {
+            Some(id) => (id, false),
+            None => {
+                let id = new_id();
                 tx.execute(
-                    "INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
-                     SELECT ?1, id FROM permissions",
-                    params![id],
+                    "INSERT INTO roles (id, name, description, max_discount_bps, is_system, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)",
+                    params![id, role.name, role.description, role.max_discount_bps, now],
                 )?;
-            } else {
-                for code in role.permissions {
-                    tx.execute(
-                        "INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
-                         SELECT ?1, id FROM permissions WHERE code = ?2",
-                        params![id, code],
-                    )?;
-                }
+                (id, true)
             }
-            id
         };
 
-        // Keep ADMIN synced with any newly added permissions across upgrades
         if role.name == "ADMIN" {
             tx.execute(
                 "INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
                  SELECT ?1, id FROM permissions",
                 params![role_id],
             )?;
+            continue;
+        }
+
+        for code in role.permissions {
+            if is_new_role || newly_added_permissions.contains(code) {
+                tx.execute(
+                    "INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                     SELECT ?1, id FROM permissions WHERE code = ?2",
+                    params![role_id, code],
+                )?;
+            }
         }
     }
 
-    // Seed initial 2 locations (1 Factory, 1 Outlet) only if no locations exist yet
+    // 3. Required product categories (inserted once by code; admin edits are preserved).
+    for (code, name, sort_order) in CATEGORIES {
+        tx.execute(
+            "INSERT OR IGNORE INTO categories (id, code, name, sort_order, is_active, created_at, updated_at, version)
+             VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5, 1)",
+            params![new_id(), code, name, sort_order, now],
+        )?;
+    }
+
+    // 4. Initial 2 locations (1 Factory, 1 Outlet) only if no locations exist yet.
     let loc_count: i64 = tx.query_row("SELECT COUNT(*) FROM locations", [], |r| r.get(0))?;
     if loc_count == 0 {
-        let factory_id = new_id();
-        let outlet_id = new_id();
         tx.execute(
             "INSERT INTO locations (id, code, name, location_type, invoice_prefix, address, phone, is_active, created_at, updated_at, version)
              VALUES (?1, 'FAC-01', 'LeatherRobeInds Factory', 'FACTORY', 'FAC1', '', '', 1, ?2, ?2, 1)",
-            params![factory_id, now],
+            params![new_id(), now],
         )?;
         tx.execute(
             "INSERT INTO locations (id, code, name, location_type, invoice_prefix, address, phone, is_active, created_at, updated_at, version)
              VALUES (?1, 'OUT-01', 'LeatherRobeInds Flagship Outlet', 'OUTLET', 'OUT1', '', '', 1, ?2, ?2, 1)",
-            params![outlet_id, now],
+            params![new_id(), now],
         )?;
     }
 
@@ -299,7 +333,7 @@ fn ensure_device_id(conn: &mut Connection) -> AppResult<String> {
             [],
             |r| r.get(0),
         )
-        .ok();
+        .optional()?;
 
     if let Some(raw) = existing {
         if let Ok(parsed) = serde_json::from_str::<String>(&raw) {
