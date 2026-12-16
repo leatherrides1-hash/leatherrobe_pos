@@ -47,6 +47,23 @@ import type {
   SalesReturnPage,
   SalesReturnSummaryDto,
 } from '../types/phase4';
+import type {
+  AdminDashboardDto,
+  BackupRecordDto,
+  BranchSalesRow,
+  CashierSalesRow,
+  ExpenseCategorySummaryRow,
+  GrossProfitReportDto,
+  MovementReportRow,
+  PaymentReconciliationRow,
+  PeriodSalesRow,
+  ProductSalesRow,
+  RestoreResultDto,
+  ReturnRefundReportRow,
+  StockValuationRow,
+  SystemSettingsDto,
+  TransferReportRow,
+} from '../types/phase5';
 
 export class ApiError extends Error {
   readonly code: string;
@@ -580,4 +597,92 @@ export const api = {
 
   listDigitalLedger: (sessionToken: string, methodFilter?: string) =>
     call<DigitalLedgerResponse>('list_digital_ledger', { sessionToken, methodFilter }),
+
+  getSystemSettings: (sessionToken: string) =>
+    call<SystemSettingsDto>('get_system_settings', { sessionToken }),
+
+  saveSystemSettings: (sessionToken: string, input: SystemSettingsDto) =>
+    call<SystemSettingsDto>('save_system_settings', { sessionToken, input }),
+
+  getAdminDashboard: (sessionToken: string, locationId?: string) =>
+    call<AdminDashboardDto>('get_admin_dashboard', { sessionToken, locationId }),
+
+  reportPeriodSales: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+    monthly: boolean,
+  ) => call<PeriodSalesRow[]>('report_period_sales', { sessionToken, filter, monthly }),
+
+  reportBranchSales: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<BranchSalesRow[]>('report_branch_sales', { sessionToken, filter }),
+
+  reportProductSales: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<ProductSalesRow[]>('report_product_sales', { sessionToken, filter }),
+
+  reportCashierSales: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<CashierSalesRow[]>('report_cashier_sales', { sessionToken, filter }),
+
+  reportGrossProfit: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<GrossProfitReportDto>('report_gross_profit', { sessionToken, filter }),
+
+  reportExpenses: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<ExpenseCategorySummaryRow[]>('report_expenses', { sessionToken, filter }),
+
+  reportPaymentReconciliation: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<PaymentReconciliationRow[]>('report_payment_reconciliation', { sessionToken, filter }),
+
+  reportStockValuation: (sessionToken: string, locationId?: string) =>
+    call<StockValuationRow[]>('report_stock_valuation', { sessionToken, locationId }),
+
+  reportReturnsRefunds: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<ReturnRefundReportRow[]>('report_returns_refunds', { sessionToken, filter }),
+
+  reportTransferHistory: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<TransferReportRow[]>('report_transfer_history', { sessionToken, filter }),
+
+  reportStockMovements: (
+    sessionToken: string,
+    filter: { fromDate: string; toDate: string; locationId?: string },
+  ) => call<MovementReportRow[]>('report_stock_movements', { sessionToken, filter }),
+
+  listBackups: (sessionToken: string) =>
+    call<BackupRecordDto[]>('list_backups', { sessionToken }),
+
+  createEncryptedBackup: (
+    sessionToken: string,
+    params: { outputDir?: string; passphrase: string; notes: string },
+  ) =>
+    call<BackupRecordDto>('create_encrypted_backup', {
+      sessionToken,
+      outputDir: params.outputDir,
+      passphrase: params.passphrase,
+      notes: params.notes,
+    }),
+
+  restoreEncryptedBackup: (
+    sessionToken: string,
+    params: { backupFilePath: string; passphrase: string; managerApprovalId?: string },
+  ) =>
+    call<RestoreResultDto>('restore_encrypted_backup', {
+      sessionToken,
+      backupFilePath: params.backupFilePath,
+      passphrase: params.passphrase,
+      managerApprovalId: params.managerApprovalId,
+    }),
 };

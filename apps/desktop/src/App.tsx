@@ -2,9 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   Banknote,
+  BarChart3,
   Building2,
   Factory,
+  FileSpreadsheet,
   FileText,
+  HardDriveDownload,
   Landmark,
   LayoutDashboard,
   Lock,
@@ -24,8 +27,10 @@ import { api, ApiError } from './api/client';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { SetupWizard } from './features/auth/SetupWizard';
 import { CashPanel } from './features/cash/CashPanel';
+import { BackupPanel } from './features/backups/BackupPanel';
 import { CatalogPanel } from './features/catalog/CatalogPanel';
 import { CustomersPanel } from './features/customers/CustomersPanel';
+import { AdminDashboardPanel } from './features/dashboard/AdminDashboardPanel';
 import { BankDigitalPanel } from './features/digital/BankDigitalPanel';
 import { EmployeesPanel } from './features/employees/EmployeesPanel';
 import { ExpensesPanel } from './features/expenses/ExpensesPanel';
@@ -33,6 +38,7 @@ import { InventoryPanel } from './features/inventory/InventoryPanel';
 import { LocationsPanel } from './features/locations/LocationsPanel';
 import { PosPanel } from './features/pos/PosPanel';
 import { FactoryProductionPanel } from './features/production/FactoryProductionPanel';
+import { ReportsPanel } from './features/reports/ReportsPanel';
 import { ReturnsPanel } from './features/returns/ReturnsPanel';
 import { SalesHistoryPanel } from './features/sales/SalesHistoryPanel';
 import { AuditLogsPanel } from './features/security/AuditLogsPanel';
@@ -45,6 +51,7 @@ import type { BootstrapStatusDto, LocationDto, SessionDto } from './types/phase1
 
 type TabKey =
   | 'overview'
+  | 'dashboard'
   | 'pos'
   | 'returns'
   | 'cash'
@@ -57,6 +64,8 @@ type TabKey =
   | 'expenses'
   | 'digital'
   | 'employees'
+  | 'reports'
+  | 'backups'
   | 'locations'
   | 'users'
   | 'roles'
@@ -190,6 +199,12 @@ export const App: React.FC = () => {
       visible: true,
     },
     {
+      key: 'dashboard',
+      label: 'Admin Dashboard',
+      icon: <BarChart3 className="w-4 h-4" />,
+      visible: session.permissions.includes('reports.view'),
+    },
+    {
       key: 'pos',
       label: 'POS Register',
       icon: <ShoppingCart className="w-4 h-4" />,
@@ -267,6 +282,18 @@ export const App: React.FC = () => {
       label: 'Employees',
       icon: <UserCheck className="w-4 h-4" />,
       visible: session.permissions.includes('employees.manage'),
+    },
+    {
+      key: 'reports',
+      label: 'Reports',
+      icon: <FileSpreadsheet className="w-4 h-4" />,
+      visible: session.permissions.includes('reports.view'),
+    },
+    {
+      key: 'backups',
+      label: 'Backup & Restore',
+      icon: <HardDriveDownload className="w-4 h-4" />,
+      visible: session.permissions.includes('backup.manage'),
     },
     {
       key: 'locations',
@@ -371,6 +398,7 @@ export const App: React.FC = () => {
         {activeTab === 'overview' && (
           <SecurityOverview session={session} locations={locations} />
         )}
+        {activeTab === 'dashboard' && <AdminDashboardPanel session={session} />}
         {activeTab === 'pos' && (
           <PosPanel
             session={session}
@@ -388,6 +416,8 @@ export const App: React.FC = () => {
         {activeTab === 'expenses' && <ExpensesPanel session={session} />}
         {activeTab === 'digital' && <BankDigitalPanel session={session} />}
         {activeTab === 'employees' && <EmployeesPanel session={session} />}
+        {activeTab === 'reports' && <ReportsPanel session={session} />}
+        {activeTab === 'backups' && <BackupPanel session={session} />}
         {activeTab === 'locations' && (
           <LocationsPanel
             session={session}

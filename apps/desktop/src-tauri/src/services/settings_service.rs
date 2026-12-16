@@ -129,3 +129,97 @@ pub fn save_receipt_settings(
     tx.commit()?;
     Ok(cleaned)
 }
+
+const SYSTEM_KEY: &str = "system";
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemSettingsDto {
+    pub business_name: String,
+    pub central_server_url: String,
+    pub sync_interval_seconds: i64,
+    pub default_low_stock_threshold: i64,
+    pub backup_directory: String,
+}
+
+pub fn load_system_settings(conn: &Connection) -> AppResult<SystemSettingsDto> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value_json FROM system_settings WHERE location_id IS NULL AND key = ?1",
+            params![SYSTEM_KEY],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let parsed: JsonValue = stored
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or(JsonValue::Null);
+    let text = |field: &str, fallback: &str| -> String {
+        parsed
+            .get(field)
+            .and_then(JsonValue::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    Ok(SystemSettingsDto {
+        business_name: text("businessName", "LeatherRobeInds"),
+        central_server_url: text("centralServerUrl", "http://127.0.0.1:4000"),
+        sync_interval_seconds: parsed
+            .get("syncIntervalSeconds")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(60)
+            .clamp(10, 3600),
+        default_low_stock_threshold: parsed
+            .get("defaultLowStockThreshold")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(3)
+            .clamp(0, 1000),
+        backup_directory: text("backupDirectory", ""),
+    })
+}
+
+pub fn get_system_settings(conn: &Connection, session_token: &str) -> AppResult<SystemSettingsDto> {
+    let _ = authenticate_session(conn, session_token)?;
+    load_system_settings(conn)
+}
+
+pub fn save_system_settings(
+    conn: &mut Connection,
+    device_id: &str,
+    session_token: &str,
+    input: SystemSettingsDto,
+) -> AppResult<SystemSettingsDto> {
+    let ctx = require_permission(conn, session_token, "settings.manage")?;
+    let cleaned = SystemSettingsDto {
+        business_name: require_text("Business name", &input.business_name, 2, 100)?,
+        central_server_url: require_text("Central server URL", &input.central_server_url, 0, 250)?,
+        sync_interval_seconds: input.sync_interval_seconds.clamp(10, 3600),
+        default_low_stock_threshold: input.default_low_stock_threshold.clamp(0, 1000),
+        backup_directory: require_text("Backup directory", &input.backup_directory, 0, 300)?,
+    };
+
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let before = to_json(&load_system_settings(&tx)?)?;
+    let value = to_json(&cleaned)?;
+    tx.execute(
+        "INSERT INTO system_settings (id, location_id, key, value_json, updated_at)
+         VALUES (?1, NULL, ?2, ?3, ?4)
+         ON CONFLICT(location_id, key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+        params![new_id(), SYSTEM_KEY, value.to_string(), utc_now_iso()],
+    )?;
+    record_audit(
+        &tx,
+        AuditEntry {
+            location_id: Some(&ctx.location_id),
+            device_id,
+            actor_user_id: Some(&ctx.user_id),
+            manager_approval_id: None,
+            action: "SETTINGS_SYSTEM_UPDATED",
+            entity_type: "system_settings",
+            entity_id: "global",
+            before: Some(&before),
+            after: Some(&value),
+        },
+    )?;
+    tx.commit()?;
+    Ok(cleaned)
+}

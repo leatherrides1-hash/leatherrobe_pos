@@ -19,6 +19,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("0002_phase2_inventory", include_str!("../../migrations/0002_phase2_inventory.sql")),
     ("0003_phase3_pos", include_str!("../../migrations/0003_phase3_pos.sql")),
     ("0004_phase4_operations", include_str!("../../migrations/0004_phase4_operations.sql")),
+    ("0005_phase5_backups", include_str!("../../migrations/0005_phase5_backups.sql")),
 ];
 
 struct PermissionSeed {

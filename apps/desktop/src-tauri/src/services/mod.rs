@@ -1,5 +1,6 @@
 pub mod admin_service;
 pub mod auth_service;
+pub mod backup_service;
 pub mod cash_service;
 pub mod catalog_service;
 pub mod common;
@@ -9,6 +10,7 @@ pub mod expense_service;
 pub mod inventory_service;
 pub mod location_service;
 pub mod production_service;
+pub mod report_service;
 pub mod returns_service;
 pub mod sales_service;
 pub mod settings_service;

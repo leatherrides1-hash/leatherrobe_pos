@@ -42,7 +42,13 @@ use crate::services::returns_service::{
 use crate::services::sales_service::{
     self, CheckoutInput, ReceiptDto, ReceiptPrintDto, SaleListFilter, SalePage,
 };
-use crate::services::settings_service::{self, ReceiptSettingsDto};
+use crate::services::backup_service::{self, BackupRecordDto, RestoreResultDto};
+use crate::services::report_service::{
+    self, AdminDashboardDto, BranchSalesRow, CashierSalesRow, ExpenseCategorySummaryRow,
+    GrossProfitReportDto, MovementReportRow, PaymentReconciliationRow, PeriodSalesRow,
+    ProductSalesRow, ReportFilter, ReturnRefundReportRow, StockValuationRow, TransferReportRow,
+};
+use crate::services::settings_service::{self, ReceiptSettingsDto, SystemSettingsDto};
 use crate::services::transfer_service::{
     self, CancelTransferInput, CreateTransferInput, DispatchTransferInput, ReceiveTransferInput,
     TransferDetailDto, TransferListFilter, TransferNoteInput, TransferPage,
@@ -725,4 +731,193 @@ pub fn list_digital_ledger(
 ) -> AppResult<DigitalLedgerResponse> {
     let conn = lock_conn(&state)?;
     expense_service::list_digital_ledger(&conn, &session_token, method_filter)
+}
+
+#[tauri::command]
+pub fn get_system_settings(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<SystemSettingsDto> {
+    let conn = lock_conn(&state)?;
+    settings_service::get_system_settings(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn save_system_settings(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: SystemSettingsDto,
+) -> AppResult<SystemSettingsDto> {
+    let mut conn = lock_conn(&state)?;
+    settings_service::save_system_settings(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn get_admin_dashboard(
+    state: State<'_, DbState>,
+    session_token: String,
+    location_id: Option<String>,
+) -> AppResult<AdminDashboardDto> {
+    let conn = lock_conn(&state)?;
+    report_service::get_admin_dashboard(&conn, &session_token, location_id)
+}
+
+#[tauri::command]
+pub fn report_period_sales(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+    monthly: bool,
+) -> AppResult<Vec<PeriodSalesRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_period_sales(&conn, &session_token, &filter, monthly)
+}
+
+#[tauri::command]
+pub fn report_branch_sales(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<BranchSalesRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_branch_sales(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_product_sales(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<ProductSalesRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_product_sales(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_cashier_sales(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<CashierSalesRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_cashier_sales(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_gross_profit(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<GrossProfitReportDto> {
+    let conn = lock_conn(&state)?;
+    report_service::report_gross_profit(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_expenses(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<ExpenseCategorySummaryRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_expenses(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_payment_reconciliation(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<PaymentReconciliationRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_payment_reconciliation(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_stock_valuation(
+    state: State<'_, DbState>,
+    session_token: String,
+    location_id: Option<String>,
+) -> AppResult<Vec<StockValuationRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_stock_valuation(&conn, &session_token, location_id)
+}
+
+#[tauri::command]
+pub fn report_returns_refunds(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<ReturnRefundReportRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_returns_refunds(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_transfer_history(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<TransferReportRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_transfer_history(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn report_stock_movements(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: ReportFilter,
+) -> AppResult<Vec<MovementReportRow>> {
+    let conn = lock_conn(&state)?;
+    report_service::report_stock_movements(&conn, &session_token, &filter)
+}
+
+#[tauri::command]
+pub fn list_backups(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<Vec<BackupRecordDto>> {
+    let conn = lock_conn(&state)?;
+    backup_service::list_backups(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn create_encrypted_backup(
+    state: State<'_, DbState>,
+    session_token: String,
+    output_dir: Option<String>,
+    passphrase: String,
+    notes: String,
+) -> AppResult<BackupRecordDto> {
+    let mut conn = lock_conn(&state)?;
+    backup_service::create_encrypted_backup(
+        &mut conn,
+        &state.db_path,
+        &state.device_id,
+        &session_token,
+        output_dir,
+        passphrase,
+        notes,
+    )
+}
+
+#[tauri::command]
+pub fn restore_encrypted_backup(
+    state: State<'_, DbState>,
+    session_token: String,
+    backup_file_path: String,
+    passphrase: String,
+    manager_approval_id: Option<String>,
+) -> AppResult<RestoreResultDto> {
+    let mut conn = lock_conn(&state)?;
+    backup_service::restore_encrypted_backup(
+        &mut conn,
+        &state.db_path,
+        &state.device_id,
+        &session_token,
+        backup_file_path,
+        passphrase,
+        manager_approval_id,
+    )
 }
