@@ -17,6 +17,7 @@ pub struct DbState {
 const MIGRATIONS: &[(&str, &str)] = &[
     ("0001_phase1_core", include_str!("../../migrations/0001_phase1_core.sql")),
     ("0002_phase2_inventory", include_str!("../../migrations/0002_phase2_inventory.sql")),
+    ("0003_phase3_pos", include_str!("../../migrations/0003_phase3_pos.sql")),
 ];
 
 struct PermissionSeed {
@@ -46,6 +47,8 @@ const PERMISSIONS: &[PermissionSeed] = &[
     PermissionSeed { code: "transfers.receive", module: "Transfers", description: "Confirm stock transfer receipt" },
     PermissionSeed { code: "pos.checkout", module: "POS", description: "Process POS sales and print receipts" },
     PermissionSeed { code: "pos.return", module: "POS", description: "Process sales returns and exchanges" },
+    PermissionSeed { code: "pos.wholesale", module: "POS", description: "Sell at wholesale prices" },
+    PermissionSeed { code: "sales.view", module: "POS", description: "View every sale at the signed-in location and reprint receipts" },
     PermissionSeed { code: "cash.manage", module: "Cash", description: "Open/close cashier sessions and record drawer movements" },
     PermissionSeed { code: "purchases.manage", module: "Purchases", description: "Manage suppliers and purchase receiving" },
     PermissionSeed { code: "customers.manage", module: "Customers", description: "Manage retail and wholesale customers" },
@@ -94,6 +97,8 @@ const ROLES: &[RoleSeed] = &[
             "transfers.receive",
             "pos.checkout",
             "pos.return",
+            "pos.wholesale",
+            "sales.view",
             "cash.manage",
             "purchases.manage",
             "customers.manage",
@@ -148,6 +153,7 @@ const ROLES: &[RoleSeed] = &[
             "catalog.view_cost",
             "inventory.view",
             "transfers.view",
+            "sales.view",
             "expenses.manage",
             "reports.view",
             "reports.profit",

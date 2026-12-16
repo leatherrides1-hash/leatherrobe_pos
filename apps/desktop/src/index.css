@@ -7,3 +7,13 @@
 body {
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
+
+@media print {
+  @page {
+    margin: 2mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

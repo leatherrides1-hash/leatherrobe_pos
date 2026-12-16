@@ -1,38 +1,50 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
+  Banknote,
   Building2,
   FileText,
   LayoutDashboard,
   Lock,
   LogOut,
   Package,
+  Printer,
+  Receipt,
   Shield,
+  ShoppingCart,
   Tag,
   Users,
 } from 'lucide-react';
 import { api, ApiError } from './api/client';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { SetupWizard } from './features/auth/SetupWizard';
+import { CashPanel } from './features/cash/CashPanel';
 import { CatalogPanel } from './features/catalog/CatalogPanel';
 import { InventoryPanel } from './features/inventory/InventoryPanel';
 import { LocationsPanel } from './features/locations/LocationsPanel';
+import { PosPanel } from './features/pos/PosPanel';
+import { SalesHistoryPanel } from './features/sales/SalesHistoryPanel';
 import { AuditLogsPanel } from './features/security/AuditLogsPanel';
 import { RolesPanel } from './features/security/RolesPanel';
 import { SecurityOverview } from './features/security/SecurityOverview';
 import { UsersPanel } from './features/security/UsersPanel';
+import { SettingsPanel } from './features/settings/SettingsPanel';
 import { TransfersPanel } from './features/transfers/TransfersPanel';
 import type { BootstrapStatusDto, LocationDto, SessionDto } from './types/phase1';
 
 type TabKey =
   | 'overview'
+  | 'pos'
+  | 'cash'
+  | 'sales'
   | 'catalog'
   | 'inventory'
   | 'transfers'
   | 'locations'
   | 'users'
   | 'roles'
-  | 'audit';
+  | 'audit'
+  | 'settings';
 
 const SESSION_STORAGE_KEY = 'leatherrobe_session_token';
 
@@ -161,6 +173,26 @@ export const App: React.FC = () => {
       visible: true,
     },
     {
+      key: 'pos',
+      label: 'POS Register',
+      icon: <ShoppingCart className="w-4 h-4" />,
+      visible: session.permissions.includes('pos.checkout'),
+    },
+    {
+      key: 'cash',
+      label: 'Cash & Shifts',
+      icon: <Banknote className="w-4 h-4" />,
+      visible: session.permissions.includes('cash.manage'),
+    },
+    {
+      key: 'sales',
+      label: 'Sales & Invoices',
+      icon: <Receipt className="w-4 h-4" />,
+      visible:
+        session.permissions.includes('sales.view') ||
+        session.permissions.includes('pos.checkout'),
+    },
+    {
       key: 'catalog',
       label: 'Products & SKUs',
       icon: <Tag className="w-4 h-4" />,
@@ -203,11 +235,17 @@ export const App: React.FC = () => {
       icon: <FileText className="w-4 h-4" />,
       visible: session.permissions.includes('audit.view'),
     },
+    {
+      key: 'settings',
+      label: 'Receipt Settings',
+      icon: <Printer className="w-4 h-4" />,
+      visible: session.permissions.includes('settings.manage'),
+    },
   ];
 
   return (
     <div className="min-h-screen bg-stone-950 text-stone-100 flex">
-      <aside className="w-64 bg-stone-900 border-r border-stone-800 flex flex-col justify-between p-4 shrink-0">
+      <aside className="w-64 bg-stone-900 border-r border-stone-800 flex flex-col justify-between p-4 shrink-0 print:hidden">
         <div className="space-y-6">
           <div className="flex items-center gap-2.5 px-2">
             <div className="w-9 h-9 rounded-lg bg-amber-600/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
@@ -276,6 +314,14 @@ export const App: React.FC = () => {
         {activeTab === 'overview' && (
           <SecurityOverview session={session} locations={locations} />
         )}
+        {activeTab === 'pos' && (
+          <PosPanel
+            session={session}
+            onSaleCompleted={() => void refreshLowStock(session)}
+          />
+        )}
+        {activeTab === 'cash' && <CashPanel session={session} />}
+        {activeTab === 'sales' && <SalesHistoryPanel session={session} />}
         {activeTab === 'catalog' && <CatalogPanel session={session} />}
         {activeTab === 'inventory' && <InventoryPanel session={session} />}
         {activeTab === 'transfers' && <TransfersPanel session={session} />}
@@ -290,6 +336,7 @@ export const App: React.FC = () => {
         {activeTab === 'users' && <UsersPanel session={session} />}
         {activeTab === 'roles' && <RolesPanel session={session} />}
         {activeTab === 'audit' && <AuditLogsPanel session={session} />}
+        {activeTab === 'settings' && <SettingsPanel session={session} />}
       </main>
     </div>
   );

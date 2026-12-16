@@ -22,6 +22,16 @@ import type {
   TransferPage,
   VariantSearchResultDto,
 } from '../types/phase2';
+import type {
+  CashSessionDto,
+  CashSessionPage,
+  CashSessionSummaryDto,
+  CustomerDto,
+  ReceiptDto,
+  ReceiptPrintDto,
+  ReceiptSettingsDto,
+  SalePage,
+} from '../types/phase3';
 
 export class ApiError extends Error {
   readonly code: string;
@@ -319,4 +329,91 @@ export const api = {
     sessionToken: string,
     input: { transferId: string; reason: string },
   ) => call<TransferDetailDto>('cancel_transfer', { sessionToken, input }),
+
+  searchCustomers: (sessionToken: string, query: string, limit?: number) =>
+    call<CustomerDto[]>('search_customers', { sessionToken, query, limit }),
+
+  createCustomer: (
+    sessionToken: string,
+    input: {
+      name: string;
+      phone: string;
+      email?: string;
+      customerType: 'RETAIL' | 'WHOLESALE';
+      address?: string;
+      city?: string;
+    },
+  ) => call<CustomerDto>('create_customer', { sessionToken, input }),
+
+  getActiveCashSession: (sessionToken: string) =>
+    call<CashSessionDto | null>('get_active_cash_session', { sessionToken }),
+
+  openCashSession: (sessionToken: string, input: { openingFloatPaisa: number }) =>
+    call<CashSessionDto>('open_cash_session', { sessionToken, input }),
+
+  getCashSessionSummary: (sessionToken: string, sessionId: string) =>
+    call<CashSessionSummaryDto>('get_cash_session_summary', { sessionToken, sessionId }),
+
+  addDrawerMovement: (
+    sessionToken: string,
+    input: { movementType: 'PAID_IN' | 'PAID_OUT' | 'SAFE_DROP'; amountPaisa: number; reason: string },
+  ) => call<CashSessionSummaryDto>('add_drawer_movement', { sessionToken, input }),
+
+  closeCashSession: (
+    sessionToken: string,
+    input: {
+      sessionId: string;
+      countedCashPaisa: number;
+      note: string;
+      managerApprovalId?: string;
+    },
+  ) => call<CashSessionSummaryDto>('close_cash_session', { sessionToken, input }),
+
+  listCashSessions: (
+    sessionToken: string,
+    filter: { status?: string; limit?: number; offset?: number },
+  ) => call<CashSessionPage>('list_cash_sessions', { sessionToken, filter }),
+
+  checkout: (
+    sessionToken: string,
+    input: {
+      clientRequestId: string;
+      customerId?: string;
+      priceTier: 'RETAIL' | 'WHOLESALE';
+      lines: { variantId: string; qty: number; lineDiscountPaisa: number }[];
+      invoiceDiscountPaisa: number;
+      payments: {
+        method: string;
+        amountPaisa: number;
+        tenderedPaisa?: number;
+        referenceNo?: string;
+      }[];
+      notes?: string;
+      managerApprovalId?: string;
+    },
+  ) => call<ReceiptDto>('checkout', { sessionToken, input }),
+
+  getReceipt: (sessionToken: string, saleId: string) =>
+    call<ReceiptDto>('get_receipt', { sessionToken, saleId }),
+
+  listSales: (
+    sessionToken: string,
+    filter: {
+      search?: string;
+      sessionId?: string;
+      fromUtc?: string;
+      toUtc?: string;
+      limit?: number;
+      offset?: number;
+    },
+  ) => call<SalePage>('list_sales', { sessionToken, filter }),
+
+  recordReceiptPrint: (sessionToken: string, saleId: string) =>
+    call<ReceiptPrintDto>('record_receipt_print', { sessionToken, saleId }),
+
+  getReceiptSettings: (sessionToken: string) =>
+    call<ReceiptSettingsDto>('get_receipt_settings', { sessionToken }),
+
+  saveReceiptSettings: (sessionToken: string, input: ReceiptSettingsDto) =>
+    call<ReceiptSettingsDto>('save_receipt_settings', { sessionToken, input }),
 };

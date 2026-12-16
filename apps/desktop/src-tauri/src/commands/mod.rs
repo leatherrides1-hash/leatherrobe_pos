@@ -20,6 +20,15 @@ use crate::services::inventory_service::{
     MovementPage, StockLevelFilter, StockLevelPage,
 };
 use crate::services::location_service::{self, SaveLocationInput};
+use crate::services::cash_service::{
+    self, AddMovementInput, CashSessionDto, CashSessionPage, CashSessionSummaryDto,
+    CloseSessionInput, OpenSessionInput, SessionListFilter,
+};
+use crate::services::customer_service::{self, CreateCustomerInput, CustomerDto};
+use crate::services::sales_service::{
+    self, CheckoutInput, ReceiptDto, ReceiptPrintDto, SaleListFilter, SalePage,
+};
+use crate::services::settings_service::{self, ReceiptSettingsDto};
 use crate::services::transfer_service::{
     self, CancelTransferInput, CreateTransferInput, DispatchTransferInput, ReceiveTransferInput,
     TransferDetailDto, TransferListFilter, TransferNoteInput, TransferPage,
@@ -366,4 +375,143 @@ pub fn cancel_transfer(
 ) -> AppResult<TransferDetailDto> {
     let mut conn = lock_conn(&state)?;
     transfer_service::cancel_transfer(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn search_customers(
+    state: State<'_, DbState>,
+    session_token: String,
+    query: String,
+    limit: Option<i64>,
+) -> AppResult<Vec<CustomerDto>> {
+    let conn = lock_conn(&state)?;
+    customer_service::search_customers(&conn, &session_token, &query, limit)
+}
+
+#[tauri::command]
+pub fn create_customer(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CreateCustomerInput,
+) -> AppResult<CustomerDto> {
+    let mut conn = lock_conn(&state)?;
+    customer_service::create_customer(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn get_active_cash_session(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<Option<CashSessionDto>> {
+    let conn = lock_conn(&state)?;
+    cash_service::get_active_session(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn open_cash_session(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: OpenSessionInput,
+) -> AppResult<CashSessionDto> {
+    let mut conn = lock_conn(&state)?;
+    cash_service::open_session(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn get_cash_session_summary(
+    state: State<'_, DbState>,
+    session_token: String,
+    session_id: String,
+) -> AppResult<CashSessionSummaryDto> {
+    let conn = lock_conn(&state)?;
+    cash_service::get_session_summary(&conn, &session_token, &session_id)
+}
+
+#[tauri::command]
+pub fn add_drawer_movement(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: AddMovementInput,
+) -> AppResult<CashSessionSummaryDto> {
+    let mut conn = lock_conn(&state)?;
+    cash_service::add_drawer_movement(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn close_cash_session(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CloseSessionInput,
+) -> AppResult<CashSessionSummaryDto> {
+    let mut conn = lock_conn(&state)?;
+    cash_service::close_session(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_cash_sessions(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: SessionListFilter,
+) -> AppResult<CashSessionPage> {
+    let conn = lock_conn(&state)?;
+    cash_service::list_sessions(&conn, &session_token, filter)
+}
+
+#[tauri::command]
+pub fn checkout(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CheckoutInput,
+) -> AppResult<ReceiptDto> {
+    let mut conn = lock_conn(&state)?;
+    sales_service::checkout(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn get_receipt(
+    state: State<'_, DbState>,
+    session_token: String,
+    sale_id: String,
+) -> AppResult<ReceiptDto> {
+    let conn = lock_conn(&state)?;
+    sales_service::get_receipt(&conn, &session_token, &sale_id)
+}
+
+#[tauri::command]
+pub fn list_sales(
+    state: State<'_, DbState>,
+    session_token: String,
+    filter: SaleListFilter,
+) -> AppResult<SalePage> {
+    let conn = lock_conn(&state)?;
+    sales_service::list_sales(&conn, &session_token, filter)
+}
+
+#[tauri::command]
+pub fn record_receipt_print(
+    state: State<'_, DbState>,
+    session_token: String,
+    sale_id: String,
+) -> AppResult<ReceiptPrintDto> {
+    let mut conn = lock_conn(&state)?;
+    sales_service::record_receipt_print(&mut conn, &state.device_id, &session_token, &sale_id)
+}
+
+#[tauri::command]
+pub fn get_receipt_settings(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<ReceiptSettingsDto> {
+    let conn = lock_conn(&state)?;
+    settings_service::get_receipt_settings(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn save_receipt_settings(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: ReceiptSettingsDto,
+) -> AppResult<ReceiptSettingsDto> {
+    let mut conn = lock_conn(&state)?;
+    settings_service::save_receipt_settings(&mut conn, &state.device_id, &session_token, input)
 }

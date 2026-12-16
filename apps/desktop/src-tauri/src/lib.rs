@@ -7,6 +7,9 @@ pub mod ids;
 pub mod money;
 pub mod services;
 
+#[cfg(test)]
+mod tests_phase3;
+
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -60,6 +63,20 @@ pub fn run() {
             commands::dispatch_transfer,
             commands::receive_transfer,
             commands::cancel_transfer,
+            commands::search_customers,
+            commands::create_customer,
+            commands::get_active_cash_session,
+            commands::open_cash_session,
+            commands::get_cash_session_summary,
+            commands::add_drawer_movement,
+            commands::close_cash_session,
+            commands::list_cash_sessions,
+            commands::checkout,
+            commands::get_receipt,
+            commands::list_sales,
+            commands::record_receipt_print,
+            commands::get_receipt_settings,
+            commands::save_receipt_settings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LeatherRobeInds POS");
