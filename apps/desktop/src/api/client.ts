@@ -32,6 +32,21 @@ import type {
   ReceiptSettingsDto,
   SalePage,
 } from '../types/phase3';
+import type {
+  BankDigitalAccountDto,
+  CustomerHistoryDto,
+  CustomerListPage,
+  DigitalLedgerResponse,
+  EmployeeDto,
+  ExpenseCategoryDto,
+  ExpenseDto,
+  ExpensePage,
+  ProductionBatchDetailDto,
+  ProductionBatchPage,
+  ReturnableSaleDto,
+  SalesReturnPage,
+  SalesReturnSummaryDto,
+} from '../types/phase4';
 
 export class ApiError extends Error {
   readonly code: string;
@@ -416,4 +431,153 @@ export const api = {
 
   saveReceiptSettings: (sessionToken: string, input: ReceiptSettingsDto) =>
     call<ReceiptSettingsDto>('save_receipt_settings', { sessionToken, input }),
+
+  listCustomers: (
+    sessionToken: string,
+    params: {
+      search?: string;
+      customerType?: string;
+      includeInactive?: boolean;
+      limit?: number;
+      offset?: number;
+    },
+  ) =>
+    call<CustomerListPage>('list_customers', {
+      sessionToken,
+      search: params.search,
+      customerType: params.customerType,
+      includeInactive: params.includeInactive ?? false,
+      limit: params.limit,
+      offset: params.offset,
+    }),
+
+  updateCustomer: (
+    sessionToken: string,
+    input: {
+      customerId: string;
+      name: string;
+      phone: string;
+      email?: string;
+      customerType: 'RETAIL' | 'WHOLESALE';
+      address?: string;
+      city?: string;
+      notes?: string;
+      isActive: boolean;
+    },
+  ) => call<CustomerDto>('update_customer', { sessionToken, input }),
+
+  getCustomerHistory: (sessionToken: string, customerId: string) =>
+    call<CustomerHistoryDto>('get_customer_history', { sessionToken, customerId }),
+
+  listEmployees: (
+    sessionToken: string,
+    params: { locationId?: string; search?: string; includeInactive?: boolean },
+  ) =>
+    call<EmployeeDto[]>('list_employees', {
+      sessionToken,
+      locationId: params.locationId,
+      search: params.search,
+      includeInactive: params.includeInactive ?? false,
+    }),
+
+  saveEmployee: (
+    sessionToken: string,
+    input: {
+      employeeId?: string;
+      fullName: string;
+      phone: string;
+      cnicLast4?: string;
+      designation: string;
+      locationId: string;
+      userId?: string;
+      hireDate: string;
+      baseSalaryPaisa: number;
+      isActive: boolean;
+    },
+  ) => call<EmployeeDto>('save_employee', { sessionToken, input }),
+
+  listProductionBatches: (sessionToken: string, limit?: number, offset?: number) =>
+    call<ProductionBatchPage>('list_production_batches', { sessionToken, limit, offset }),
+
+  getProductionBatch: (sessionToken: string, batchId: string) =>
+    call<ProductionBatchDetailDto>('get_production_batch', { sessionToken, batchId }),
+
+  recordProduction: (
+    sessionToken: string,
+    input: {
+      workerEmployeeId?: string;
+      notes: string;
+      items: { variantId: string; qty: number; unitCostPaisa?: number }[];
+    },
+  ) => call<ProductionBatchDetailDto>('record_production', { sessionToken, input }),
+
+  getReturnableSale: (sessionToken: string, invoiceOrId: string) =>
+    call<ReturnableSaleDto>('get_returnable_sale', { sessionToken, invoiceOrId }),
+
+  listSalesReturns: (sessionToken: string, limit?: number, offset?: number) =>
+    call<SalesReturnPage>('list_sales_returns', { sessionToken, limit, offset }),
+
+  createSalesReturn: (
+    sessionToken: string,
+    input: {
+      clientRequestId: string;
+      originalSaleId: string;
+      returnType: 'RETURN' | 'EXCHANGE';
+      reason: string;
+      items: { originalSaleItemId: string; qty: number; restockFlag: boolean }[];
+      refunds: { method: string; amountPaisa: number; referenceNo?: string }[];
+      exchangeItems: { variantId: string; qty: number }[];
+      exchangePayments: { method: string; amountPaisa: number; referenceNo?: string }[];
+      managerApprovalId?: string;
+    },
+  ) => call<SalesReturnSummaryDto>('create_sales_return', { sessionToken, input }),
+
+  listExpenseCategories: (sessionToken: string) =>
+    call<ExpenseCategoryDto[]>('list_expense_categories', { sessionToken }),
+
+  createExpenseCategory: (sessionToken: string, name: string) =>
+    call<ExpenseCategoryDto>('create_expense_category', { sessionToken, name }),
+
+  listExpenses: (
+    sessionToken: string,
+    params: { categoryId?: string; search?: string; limit?: number; offset?: number },
+  ) =>
+    call<ExpensePage>('list_expenses', {
+      sessionToken,
+      categoryId: params.categoryId,
+      search: params.search,
+      limit: params.limit,
+      offset: params.offset,
+    }),
+
+  createExpense: (
+    sessionToken: string,
+    input: {
+      categoryId: string;
+      paymentMethod: string;
+      amountPaisa: number;
+      paidTo: string;
+      referenceNo?: string;
+      description: string;
+      expenseDate: string;
+    },
+  ) => call<ExpenseDto>('create_expense', { sessionToken, input }),
+
+  listBankDigitalAccounts: (sessionToken: string) =>
+    call<BankDigitalAccountDto[]>('list_bank_digital_accounts', { sessionToken }),
+
+  saveBankDigitalAccount: (
+    sessionToken: string,
+    input: {
+      accountId?: string;
+      locationId?: string;
+      accountType: 'BANK' | 'CARD_POS' | 'JAZZCASH' | 'EASYPAISA';
+      accountName: string;
+      accountNumber: string;
+      isActive: boolean;
+    },
+  ) => call<BankDigitalAccountDto>('save_bank_digital_account', { sessionToken, input }),
+
+  listDigitalLedger: (sessionToken: string, methodFilter?: string) =>
+    call<DigitalLedgerResponse>('list_digital_ledger', { sessionToken, methodFilter }),
 };

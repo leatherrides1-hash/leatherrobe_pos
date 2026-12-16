@@ -24,7 +24,21 @@ use crate::services::cash_service::{
     self, AddMovementInput, CashSessionDto, CashSessionPage, CashSessionSummaryDto,
     CloseSessionInput, OpenSessionInput, SessionListFilter,
 };
-use crate::services::customer_service::{self, CreateCustomerInput, CustomerDto};
+use crate::services::customer_service::{
+    self, CreateCustomerInput, CustomerDto, CustomerHistoryDto, CustomerListPage,
+    UpdateCustomerInput,
+};
+use crate::services::employee_service::{self, EmployeeDto, SaveEmployeeInput};
+use crate::services::expense_service::{
+    self, BankDigitalAccountDto, CreateExpenseInput, DigitalLedgerResponse, ExpenseCategoryDto,
+    ExpenseDto, ExpensePage, SaveBankDigitalAccountInput,
+};
+use crate::services::production_service::{
+    self, ProductionBatchDetailDto, ProductionBatchPage, RecordProductionInput,
+};
+use crate::services::returns_service::{
+    self, CreateSalesReturnInput, ReturnableSaleDto, SalesReturnPage, SalesReturnSummaryDto,
+};
 use crate::services::sales_service::{
     self, CheckoutInput, ReceiptDto, ReceiptPrintDto, SaleListFilter, SalePage,
 };
@@ -514,4 +528,201 @@ pub fn save_receipt_settings(
 ) -> AppResult<ReceiptSettingsDto> {
     let mut conn = lock_conn(&state)?;
     settings_service::save_receipt_settings(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_customers(
+    state: State<'_, DbState>,
+    session_token: String,
+    search: Option<String>,
+    customer_type: Option<String>,
+    include_inactive: bool,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<CustomerListPage> {
+    let conn = lock_conn(&state)?;
+    customer_service::list_customers(
+        &conn,
+        &session_token,
+        search,
+        customer_type,
+        include_inactive,
+        limit,
+        offset,
+    )
+}
+
+#[tauri::command]
+pub fn update_customer(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: UpdateCustomerInput,
+) -> AppResult<CustomerDto> {
+    let mut conn = lock_conn(&state)?;
+    customer_service::update_customer(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn get_customer_history(
+    state: State<'_, DbState>,
+    session_token: String,
+    customer_id: String,
+) -> AppResult<CustomerHistoryDto> {
+    let conn = lock_conn(&state)?;
+    customer_service::get_customer_history(&conn, &session_token, &customer_id)
+}
+
+#[tauri::command]
+pub fn list_employees(
+    state: State<'_, DbState>,
+    session_token: String,
+    location_id: Option<String>,
+    search: Option<String>,
+    include_inactive: bool,
+) -> AppResult<Vec<EmployeeDto>> {
+    let conn = lock_conn(&state)?;
+    employee_service::list_employees(&conn, &session_token, location_id, search, include_inactive)
+}
+
+#[tauri::command]
+pub fn save_employee(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: SaveEmployeeInput,
+) -> AppResult<EmployeeDto> {
+    let mut conn = lock_conn(&state)?;
+    employee_service::save_employee(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_production_batches(
+    state: State<'_, DbState>,
+    session_token: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<ProductionBatchPage> {
+    let conn = lock_conn(&state)?;
+    production_service::list_production_batches(&conn, &session_token, limit, offset)
+}
+
+#[tauri::command]
+pub fn get_production_batch(
+    state: State<'_, DbState>,
+    session_token: String,
+    batch_id: String,
+) -> AppResult<ProductionBatchDetailDto> {
+    let conn = lock_conn(&state)?;
+    production_service::get_production_batch(&conn, &session_token, &batch_id)
+}
+
+#[tauri::command]
+pub fn record_production(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: RecordProductionInput,
+) -> AppResult<ProductionBatchDetailDto> {
+    let mut conn = lock_conn(&state)?;
+    production_service::record_production(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn get_returnable_sale(
+    state: State<'_, DbState>,
+    session_token: String,
+    invoice_or_id: String,
+) -> AppResult<ReturnableSaleDto> {
+    let conn = lock_conn(&state)?;
+    returns_service::get_returnable_sale(&conn, &session_token, &invoice_or_id)
+}
+
+#[tauri::command]
+pub fn list_sales_returns(
+    state: State<'_, DbState>,
+    session_token: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<SalesReturnPage> {
+    let conn = lock_conn(&state)?;
+    returns_service::list_sales_returns(&conn, &session_token, limit, offset)
+}
+
+#[tauri::command]
+pub fn create_sales_return(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CreateSalesReturnInput,
+) -> AppResult<SalesReturnSummaryDto> {
+    let mut conn = lock_conn(&state)?;
+    returns_service::create_sales_return(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_expense_categories(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<Vec<ExpenseCategoryDto>> {
+    let conn = lock_conn(&state)?;
+    expense_service::list_expense_categories(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn create_expense_category(
+    state: State<'_, DbState>,
+    session_token: String,
+    name: String,
+) -> AppResult<ExpenseCategoryDto> {
+    let mut conn = lock_conn(&state)?;
+    expense_service::create_expense_category(&mut conn, &state.device_id, &session_token, name)
+}
+
+#[tauri::command]
+pub fn list_expenses(
+    state: State<'_, DbState>,
+    session_token: String,
+    category_id: Option<String>,
+    search: Option<String>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<ExpensePage> {
+    let conn = lock_conn(&state)?;
+    expense_service::list_expenses(&conn, &session_token, category_id, search, limit, offset)
+}
+
+#[tauri::command]
+pub fn create_expense(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: CreateExpenseInput,
+) -> AppResult<ExpenseDto> {
+    let mut conn = lock_conn(&state)?;
+    expense_service::create_expense(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_bank_digital_accounts(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<Vec<BankDigitalAccountDto>> {
+    let conn = lock_conn(&state)?;
+    expense_service::list_bank_digital_accounts(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn save_bank_digital_account(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: SaveBankDigitalAccountInput,
+) -> AppResult<BankDigitalAccountDto> {
+    let mut conn = lock_conn(&state)?;
+    expense_service::save_bank_digital_account(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
+pub fn list_digital_ledger(
+    state: State<'_, DbState>,
+    session_token: String,
+    method_filter: Option<String>,
+) -> AppResult<DigitalLedgerResponse> {
+    let conn = lock_conn(&state)?;
+    expense_service::list_digital_ledger(&conn, &session_token, method_filter)
 }

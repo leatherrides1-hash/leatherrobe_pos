@@ -56,6 +56,8 @@ pub mod movement_types {
     pub const TRANSFER_SHORTAGE: &str = "TRANSFER_SHORTAGE";
     pub const TRANSFER_IN: &str = "TRANSFER_IN";
     pub const SALE_OUT: &str = "SALE_OUT";
+    pub const PRODUCTION_IN: &str = "PRODUCTION_IN";
+    pub const RETURN_IN: &str = "RETURN_IN";
 }
 
 pub struct MovementInput<'a> {

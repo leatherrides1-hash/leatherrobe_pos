@@ -18,6 +18,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("0001_phase1_core", include_str!("../../migrations/0001_phase1_core.sql")),
     ("0002_phase2_inventory", include_str!("../../migrations/0002_phase2_inventory.sql")),
     ("0003_phase3_pos", include_str!("../../migrations/0003_phase3_pos.sql")),
+    ("0004_phase4_operations", include_str!("../../migrations/0004_phase4_operations.sql")),
 ];
 
 struct PermissionSeed {
@@ -51,6 +52,7 @@ const PERMISSIONS: &[PermissionSeed] = &[
     PermissionSeed { code: "sales.view", module: "POS", description: "View every sale at the signed-in location and reprint receipts" },
     PermissionSeed { code: "cash.manage", module: "Cash", description: "Open/close cashier sessions and record drawer movements" },
     PermissionSeed { code: "purchases.manage", module: "Purchases", description: "Manage suppliers and purchase receiving" },
+    PermissionSeed { code: "production.manage", module: "Factory", description: "Record in-house factory production intake into stock" },
     PermissionSeed { code: "customers.manage", module: "Customers", description: "Manage retail and wholesale customers" },
     PermissionSeed { code: "expenses.manage", module: "Expenses", description: "Record and manage branch expenses" },
     PermissionSeed { code: "employees.manage", module: "Employees", description: "Manage employee records" },
@@ -100,7 +102,7 @@ const ROLES: &[RoleSeed] = &[
             "pos.wholesale",
             "sales.view",
             "cash.manage",
-            "purchases.manage",
+            "production.manage",
             "customers.manage",
             "expenses.manage",
             "employees.manage",
@@ -138,7 +140,7 @@ const ROLES: &[RoleSeed] = &[
             "transfers.create",
             "transfers.dispatch",
             "transfers.receive",
-            "purchases.manage",
+            "production.manage",
             "reports.view",
         ],
     },
@@ -171,6 +173,17 @@ const CATEGORIES: &[(&str, &str, i64)] = &[
     ("SHO", "Leather Shoes", 50),
     ("ACC", "Leather Accessories", 60),
     ("OTH", "Other Products", 70),
+];
+
+const EXPENSE_CATEGORIES: &[&str] = &[
+    "Raw Leather & Materials",
+    "Worker Wages",
+    "Rent",
+    "Utilities",
+    "Freight & Courier",
+    "Maintenance",
+    "Packaging",
+    "Other",
 ];
 
 /// Opens the SQLite database at `path` (or `:memory:` in tests), applies durability PRAGMAs,
@@ -310,6 +323,15 @@ fn seed_structural_data(conn: &mut Connection) -> AppResult<()> {
             "INSERT OR IGNORE INTO categories (id, code, name, sort_order, is_active, created_at, updated_at, version)
              VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5, 1)",
             params![new_id(), code, name, sort_order, now],
+        )?;
+    }
+
+    // 3b. Default expense categories (inserted once by name).
+    for name in EXPENSE_CATEGORIES {
+        tx.execute(
+            "INSERT OR IGNORE INTO expense_categories (id, name, is_active, created_at)
+             VALUES (?1, ?2, 1, ?3)",
+            params![new_id(), name, now],
         )?;
     }
 

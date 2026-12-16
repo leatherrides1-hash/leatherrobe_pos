@@ -8,7 +8,7 @@ use crate::audit::{record_audit, AuditEntry};
 use crate::auth::{authenticate_session, require_permission};
 use crate::error::{is_constraint_violation, AppError, AppResult};
 use crate::ids::{new_id, utc_now_iso};
-use crate::services::common::{has_perm, like_terms, next_document_no, require_text, to_json};
+use crate::services::common::{has_perm, like_terms, next_document_no, page_bounds, require_text, to_json};
 
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +24,45 @@ pub struct CustomerDto {
     pub is_active: bool,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCustomerInput {
+    pub customer_id: String,
+    pub name: String,
+    pub phone: String,
+    pub email: Option<String>,
+    pub customer_type: String,
+    pub address: Option<String>,
+    pub city: Option<String>,
+    pub notes: Option<String>,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomerListPage {
+    pub items: Vec<CustomerDto>,
+    pub total: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomerSaleHistoryItem {
+    pub sale_id: String,
+    pub invoice_no: String,
+    pub location_code: String,
+    pub total_paisa: i64,
+    pub sold_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomerHistoryDto {
+    pub customer: CustomerDto,
+    pub visit_count: i64,
+    pub total_spent_paisa: i64,
+    pub recent_sales: Vec<CustomerSaleHistoryItem>,
+}
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCustomerInput {
@@ -172,4 +211,147 @@ pub fn create_customer(
     )?;
     tx.commit()?;
     Ok(created)
+}
+
+pub fn list_customers(
+    conn: &Connection,
+    session_token: &str,
+    search: Option<String>,
+    customer_type: Option<String>,
+    include_inactive: bool,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<CustomerListPage> {
+    require_permission(conn, session_token, "customers.manage")?;
+    let (limit, offset) = page_bounds(limit, offset, 50, 200);
+
+    let mut where_sql = String::from(" WHERE (? = 1 OR is_active = 1)");
+    let mut values: Vec<Value> = vec![Value::Integer(include_inactive as i64)];
+    if let Some(ct) = customer_type.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        where_sql.push_str(" AND customer_type = ?");
+        values.push(Value::Text(ct.to_uppercase()));
+    }
+    for term in like_terms(search.as_deref()) {
+        where_sql.push_str(
+            " AND (name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\' OR city LIKE ? ESCAPE '\\')",
+        );
+        for _ in 0..4 {
+            values.push(Value::Text(term.clone()));
+        }
+    }
+
+    let total: i64 = conn.query_row(
+        &format!("SELECT COUNT(*) FROM customers {where_sql}"),
+        params_from_iter(values.iter()),
+        |r| r.get(0),
+    )?;
+    let mut list_values = values.clone();
+    list_values.push(Value::Integer(limit));
+    list_values.push(Value::Integer(offset));
+    let mut stmt = conn.prepare(&format!(
+        "{CUSTOMER_SELECT} {where_sql} ORDER BY name COLLATE NOCASE, code LIMIT ? OFFSET ?"
+    ))?;
+    let items = stmt
+        .query_map(params_from_iter(list_values.iter()), map_customer)?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(CustomerListPage { items, total })
+}
+
+pub fn update_customer(
+    conn: &mut Connection,
+    device_id: &str,
+    session_token: &str,
+    input: UpdateCustomerInput,
+) -> AppResult<CustomerDto> {
+    let ctx = require_permission(conn, session_token, "customers.manage")?;
+    let name = require_text("Customer name", &input.name, 2, 100)?;
+    let phone = normalize_phone(&input.phone)?;
+    let email = require_text("Email", input.email.as_deref().unwrap_or(""), 0, 100)?;
+    let address = require_text("Address", input.address.as_deref().unwrap_or(""), 0, 300)?;
+    let city = require_text("City", input.city.as_deref().unwrap_or(""), 0, 60)?;
+    let notes = require_text("Notes", input.notes.as_deref().unwrap_or(""), 0, 300)?;
+    let customer_type = input.customer_type.trim().to_uppercase();
+    if !matches!(customer_type.as_str(), "RETAIL" | "WHOLESALE") {
+        return Err(AppError::Validation("Customer type must be RETAIL or WHOLESALE".into()));
+    }
+
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let prev = get_customer(&tx, &input.customer_id)?;
+    if !phone.is_empty() {
+        let taken: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM customers WHERE phone = ?1 AND id <> ?2)",
+            params![phone, input.customer_id],
+            |r| r.get(0),
+        )?;
+        if taken {
+            return Err(AppError::Conflict(format!("Phone {phone} belongs to another customer")));
+        }
+    }
+
+    tx.execute(
+        "UPDATE customers
+         SET name = ?1, phone = ?2, email = ?3, customer_type = ?4, address = ?5, city = ?6,
+             notes = ?7, is_active = ?8, updated_at = ?9, version = version + 1
+         WHERE id = ?10",
+        params![
+            name, phone, email, customer_type, address, city, notes,
+            input.is_active as i64, utc_now_iso(), input.customer_id
+        ],
+    )?;
+    let after = get_customer(&tx, &input.customer_id)?;
+    let before_json = to_json(&prev)?;
+    let after_json = to_json(&after)?;
+    record_audit(
+        &tx,
+        AuditEntry {
+            location_id: Some(&ctx.location_id),
+            device_id,
+            actor_user_id: Some(&ctx.user_id),
+            manager_approval_id: None,
+            action: "CUSTOMER_UPDATED",
+            entity_type: "customer",
+            entity_id: &input.customer_id,
+            before: Some(&before_json),
+            after: Some(&after_json),
+        },
+    )?;
+    tx.commit()?;
+    Ok(after)
+}
+
+pub fn get_customer_history(
+    conn: &Connection,
+    session_token: &str,
+    customer_id: &str,
+) -> AppResult<CustomerHistoryDto> {
+    require_permission(conn, session_token, "customers.manage")?;
+    let customer = get_customer(conn, customer_id)?;
+    let (visit_count, total_spent_paisa): (i64, i64) = conn.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(total_paisa), 0) FROM sales WHERE customer_id = ?1",
+        params![customer_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let mut stmt = conn.prepare(
+        "SELECT s.id, s.invoice_no, l.code, s.total_paisa, s.sold_at
+         FROM sales s JOIN locations l ON l.id = s.location_id
+         WHERE s.customer_id = ?1
+         ORDER BY s.sold_at DESC LIMIT 30",
+    )?;
+    let recent_sales = stmt
+        .query_map(params![customer_id], |r| {
+            Ok(CustomerSaleHistoryItem {
+                sale_id: r.get(0)?,
+                invoice_no: r.get(1)?,
+                location_code: r.get(2)?,
+                total_paisa: r.get(3)?,
+                sold_at: r.get(4)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(CustomerHistoryDto {
+        customer,
+        visit_count,
+        total_spent_paisa,
+        recent_sales,
+    })
 }

@@ -65,6 +65,8 @@ pub struct CashSessionSummaryDto {
     pub net_sales_paisa: i64,
     pub payments: Vec<MethodTotalDto>,
     pub cash_sales_paisa: i64,
+    pub cash_refunds_paisa: i64,
+    pub cash_expenses_paisa: i64,
     pub paid_in_paisa: i64,
     pub paid_out_paisa: i64,
     pub safe_drop_paisa: i64,
@@ -210,8 +212,18 @@ fn build_summary(conn: &Connection, session_id: &str) -> AppResult<CashSessionSu
             .sum()
     };
     let (paid_in, paid_out, safe_drop) = (sum_of("PAID_IN"), sum_of("PAID_OUT"), sum_of("SAFE_DROP"));
+    let cash_refunds: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(amount_paisa), 0) FROM return_refunds WHERE cash_session_id = ?1 AND method = 'CASH'",
+        params![session_id],
+        |r| r.get(0),
+    )?;
+    let cash_expenses: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(amount_paisa), 0) FROM expenses WHERE cash_session_id = ?1 AND payment_method = 'CASH'",
+        params![session_id],
+        |r| r.get(0),
+    )?;
 
-    let expected = session.opening_float_paisa + cash_sales + paid_in - paid_out - safe_drop;
+    let expected = session.opening_float_paisa + cash_sales + paid_in - paid_out - safe_drop - cash_refunds - cash_expenses;
     Ok(CashSessionSummaryDto {
         session,
         sale_count,
@@ -220,6 +232,8 @@ fn build_summary(conn: &Connection, session_id: &str) -> AppResult<CashSessionSu
         net_sales_paisa: net,
         payments,
         cash_sales_paisa: cash_sales,
+        cash_refunds_paisa: cash_refunds,
+        cash_expenses_paisa: cash_expenses,
         paid_in_paisa: paid_in,
         paid_out_paisa: paid_out,
         safe_drop_paisa: safe_drop,

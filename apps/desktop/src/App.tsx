@@ -3,16 +3,21 @@ import {
   ArrowLeftRight,
   Banknote,
   Building2,
+  Factory,
   FileText,
+  Landmark,
   LayoutDashboard,
   Lock,
   LogOut,
   Package,
   Printer,
   Receipt,
+  ReceiptText,
+  RotateCcw,
   Shield,
   ShoppingCart,
   Tag,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import { api, ApiError } from './api/client';
@@ -20,9 +25,15 @@ import { LoginScreen } from './features/auth/LoginScreen';
 import { SetupWizard } from './features/auth/SetupWizard';
 import { CashPanel } from './features/cash/CashPanel';
 import { CatalogPanel } from './features/catalog/CatalogPanel';
+import { CustomersPanel } from './features/customers/CustomersPanel';
+import { BankDigitalPanel } from './features/digital/BankDigitalPanel';
+import { EmployeesPanel } from './features/employees/EmployeesPanel';
+import { ExpensesPanel } from './features/expenses/ExpensesPanel';
 import { InventoryPanel } from './features/inventory/InventoryPanel';
 import { LocationsPanel } from './features/locations/LocationsPanel';
 import { PosPanel } from './features/pos/PosPanel';
+import { FactoryProductionPanel } from './features/production/FactoryProductionPanel';
+import { ReturnsPanel } from './features/returns/ReturnsPanel';
 import { SalesHistoryPanel } from './features/sales/SalesHistoryPanel';
 import { AuditLogsPanel } from './features/security/AuditLogsPanel';
 import { RolesPanel } from './features/security/RolesPanel';
@@ -35,11 +46,17 @@ import type { BootstrapStatusDto, LocationDto, SessionDto } from './types/phase1
 type TabKey =
   | 'overview'
   | 'pos'
+  | 'returns'
   | 'cash'
   | 'sales'
+  | 'production'
   | 'catalog'
   | 'inventory'
   | 'transfers'
+  | 'customers'
+  | 'expenses'
+  | 'digital'
+  | 'employees'
   | 'locations'
   | 'users'
   | 'roles'
@@ -179,6 +196,12 @@ export const App: React.FC = () => {
       visible: session.permissions.includes('pos.checkout'),
     },
     {
+      key: 'returns',
+      label: 'Returns & Exchanges',
+      icon: <RotateCcw className="w-4 h-4" />,
+      visible: session.permissions.includes('pos.return'),
+    },
+    {
       key: 'cash',
       label: 'Cash & Shifts',
       icon: <Banknote className="w-4 h-4" />,
@@ -191,6 +214,14 @@ export const App: React.FC = () => {
       visible:
         session.permissions.includes('sales.view') ||
         session.permissions.includes('pos.checkout'),
+    },
+    {
+      key: 'production',
+      label: 'Factory Production',
+      icon: <Factory className="w-4 h-4" />,
+      visible:
+        session.permissions.includes('production.manage') ||
+        session.permissions.includes('inventory.view'),
     },
     {
       key: 'catalog',
@@ -210,6 +241,32 @@ export const App: React.FC = () => {
       label: 'Stock Transfers',
       icon: <ArrowLeftRight className="w-4 h-4" />,
       visible: session.permissions.includes('transfers.view'),
+    },
+    {
+      key: 'customers',
+      label: 'Customers',
+      icon: <Users className="w-4 h-4" />,
+      visible: session.permissions.includes('customers.manage'),
+    },
+    {
+      key: 'expenses',
+      label: 'Expenses',
+      icon: <ReceiptText className="w-4 h-4" />,
+      visible: session.permissions.includes('expenses.manage'),
+    },
+    {
+      key: 'digital',
+      label: 'Bank & Digital',
+      icon: <Landmark className="w-4 h-4" />,
+      visible:
+        session.permissions.includes('expenses.manage') ||
+        session.permissions.includes('reports.view'),
+    },
+    {
+      key: 'employees',
+      label: 'Employees',
+      icon: <UserCheck className="w-4 h-4" />,
+      visible: session.permissions.includes('employees.manage'),
     },
     {
       key: 'locations',
@@ -320,11 +377,17 @@ export const App: React.FC = () => {
             onSaleCompleted={() => void refreshLowStock(session)}
           />
         )}
+        {activeTab === 'returns' && <ReturnsPanel session={session} />}
         {activeTab === 'cash' && <CashPanel session={session} />}
         {activeTab === 'sales' && <SalesHistoryPanel session={session} />}
+        {activeTab === 'production' && <FactoryProductionPanel session={session} />}
         {activeTab === 'catalog' && <CatalogPanel session={session} />}
         {activeTab === 'inventory' && <InventoryPanel session={session} />}
         {activeTab === 'transfers' && <TransfersPanel session={session} />}
+        {activeTab === 'customers' && <CustomersPanel session={session} />}
+        {activeTab === 'expenses' && <ExpensesPanel session={session} />}
+        {activeTab === 'digital' && <BankDigitalPanel session={session} />}
+        {activeTab === 'employees' && <EmployeesPanel session={session} />}
         {activeTab === 'locations' && (
           <LocationsPanel
             session={session}

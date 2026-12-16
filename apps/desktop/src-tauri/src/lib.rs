@@ -9,6 +9,8 @@ pub mod services;
 
 #[cfg(test)]
 mod tests_phase3;
+#[cfg(test)]
+mod tests_phase4;
 
 use tauri::Manager;
 
@@ -77,6 +79,24 @@ pub fn run() {
             commands::record_receipt_print,
             commands::get_receipt_settings,
             commands::save_receipt_settings,
+            commands::list_customers,
+            commands::update_customer,
+            commands::get_customer_history,
+            commands::list_employees,
+            commands::save_employee,
+            commands::list_production_batches,
+            commands::get_production_batch,
+            commands::record_production,
+            commands::get_returnable_sale,
+            commands::list_sales_returns,
+            commands::create_sales_return,
+            commands::list_expense_categories,
+            commands::create_expense_category,
+            commands::list_expenses,
+            commands::create_expense,
+            commands::list_bank_digital_accounts,
+            commands::save_bank_digital_account,
+            commands::list_digital_ledger,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LeatherRobeInds POS");
