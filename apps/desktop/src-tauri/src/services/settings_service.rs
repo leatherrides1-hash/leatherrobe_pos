@@ -200,12 +200,17 @@ pub fn save_system_settings(
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let before = to_json(&load_system_settings(&tx)?)?;
     let value = to_json(&cleaned)?;
-    tx.execute(
-        "INSERT INTO system_settings (id, location_id, key, value_json, updated_at)
-         VALUES (?1, NULL, ?2, ?3, ?4)
-         ON CONFLICT(location_id, key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
-        params![new_id(), SYSTEM_KEY, value.to_string(), utc_now_iso()],
+    let updated = tx.execute(
+        "UPDATE system_settings SET value_json = ?1, updated_at = ?2 WHERE location_id IS NULL AND key = ?3",
+        params![value.to_string(), utc_now_iso(), SYSTEM_KEY],
     )?;
+    if updated == 0 {
+        tx.execute(
+            "INSERT INTO system_settings (id, location_id, key, value_json, updated_at)
+             VALUES (?1, NULL, ?2, ?3, ?4)",
+            params![new_id(), SYSTEM_KEY, value.to_string(), utc_now_iso()],
+        )?;
+    }
     record_audit(
         &tx,
         AuditEntry {

@@ -4,6 +4,7 @@ import {
   Banknote,
   BarChart3,
   Building2,
+  Cloud,
   Factory,
   FileSpreadsheet,
   FileText,
@@ -46,6 +47,7 @@ import { RolesPanel } from './features/security/RolesPanel';
 import { SecurityOverview } from './features/security/SecurityOverview';
 import { UsersPanel } from './features/security/UsersPanel';
 import { SettingsPanel } from './features/settings/SettingsPanel';
+import { SyncPanel } from './features/sync/SyncPanel';
 import { TransfersPanel } from './features/transfers/TransfersPanel';
 import type { BootstrapStatusDto, LocationDto, SessionDto } from './types/phase1';
 
@@ -66,6 +68,7 @@ type TabKey =
   | 'employees'
   | 'reports'
   | 'backups'
+  | 'sync'
   | 'locations'
   | 'users'
   | 'roles'
@@ -296,6 +299,12 @@ export const App: React.FC = () => {
       visible: session.permissions.includes('backup.manage'),
     },
     {
+      key: 'sync',
+      label: 'Offline Sync',
+      icon: <Cloud className="w-4 h-4" />,
+      visible: session.permissions.includes('sync.manage'),
+    },
+    {
       key: 'locations',
       label: 'Locations',
       icon: <Building2 className="w-4 h-4" />,
@@ -418,6 +427,7 @@ export const App: React.FC = () => {
         {activeTab === 'employees' && <EmployeesPanel session={session} />}
         {activeTab === 'reports' && <ReportsPanel session={session} />}
         {activeTab === 'backups' && <BackupPanel session={session} />}
+        {activeTab === 'sync' && <SyncPanel session={session} />}
         {activeTab === 'locations' && (
           <LocationsPanel
             session={session}

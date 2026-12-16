@@ -14,4 +14,5 @@ pub mod report_service;
 pub mod returns_service;
 pub mod sales_service;
 pub mod settings_service;
+pub mod sync_service;
 pub mod transfer_service;

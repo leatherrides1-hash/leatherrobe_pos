@@ -13,6 +13,8 @@ mod tests_phase3;
 mod tests_phase4;
 #[cfg(test)]
 mod tests_phase5;
+#[cfg(test)]
+mod tests_phase6;
 
 use tauri::Manager;
 
@@ -116,6 +118,11 @@ pub fn run() {
             commands::list_backups,
             commands::create_encrypted_backup,
             commands::restore_encrypted_backup,
+            commands::get_sync_status,
+            commands::list_sync_outbox,
+            commands::list_sync_conflicts,
+            commands::resolve_sync_conflict,
+            commands::run_sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LeatherRobeInds POS");

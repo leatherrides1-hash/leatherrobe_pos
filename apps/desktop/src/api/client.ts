@@ -64,6 +64,12 @@ import type {
   SystemSettingsDto,
   TransferReportRow,
 } from '../types/phase5';
+import type {
+  SyncConflictDto,
+  SyncOutboxItemDto,
+  SyncRunResultDto,
+  SyncStatusDto,
+} from '../types/phase6';
 
 export class ApiError extends Error {
   readonly code: string;
@@ -685,4 +691,22 @@ export const api = {
       passphrase: params.passphrase,
       managerApprovalId: params.managerApprovalId,
     }),
+
+  getSyncStatus: (sessionToken: string) =>
+    call<SyncStatusDto>('get_sync_status', { sessionToken }),
+
+  listSyncOutbox: (sessionToken: string, statusFilter?: string) =>
+    call<SyncOutboxItemDto[]>('list_sync_outbox', { sessionToken, statusFilter }),
+
+  listSyncConflicts: (sessionToken: string) =>
+    call<SyncConflictDto[]>('list_sync_conflicts', { sessionToken }),
+
+  resolveSyncConflict: (
+    sessionToken: string,
+    conflictId: string,
+    resolution: 'RESOLVED_SERVER' | 'RESOLVED_CLIENT',
+  ) => call<void>('resolve_sync_conflict', { sessionToken, conflictId, resolution }),
+
+  runSyncNow: (sessionToken: string, sharedSecret?: string) =>
+    call<SyncRunResultDto>('run_sync_now', { sessionToken, sharedSecret }),
 };

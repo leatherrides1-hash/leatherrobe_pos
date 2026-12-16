@@ -49,6 +49,9 @@ use crate::services::report_service::{
     ProductSalesRow, ReportFilter, ReturnRefundReportRow, StockValuationRow, TransferReportRow,
 };
 use crate::services::settings_service::{self, ReceiptSettingsDto, SystemSettingsDto};
+use crate::services::sync_service::{
+    self, SyncConflictDto, SyncOutboxItemDto, SyncRunResultDto, SyncStatusDto,
+};
 use crate::services::transfer_service::{
     self, CancelTransferInput, CreateTransferInput, DispatchTransferInput, ReceiveTransferInput,
     TransferDetailDto, TransferListFilter, TransferNoteInput, TransferPage,
@@ -920,4 +923,59 @@ pub fn restore_encrypted_backup(
         passphrase,
         manager_approval_id,
     )
+}
+
+#[tauri::command]
+pub fn get_sync_status(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<SyncStatusDto> {
+    let conn = lock_conn(&state)?;
+    sync_service::get_sync_status(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn list_sync_outbox(
+    state: State<'_, DbState>,
+    session_token: String,
+    status_filter: Option<String>,
+) -> AppResult<Vec<SyncOutboxItemDto>> {
+    let conn = lock_conn(&state)?;
+    sync_service::list_sync_outbox(&conn, &session_token, status_filter)
+}
+
+#[tauri::command]
+pub fn list_sync_conflicts(
+    state: State<'_, DbState>,
+    session_token: String,
+) -> AppResult<Vec<SyncConflictDto>> {
+    let conn = lock_conn(&state)?;
+    sync_service::list_sync_conflicts(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn resolve_sync_conflict(
+    state: State<'_, DbState>,
+    session_token: String,
+    conflict_id: String,
+    resolution: String,
+) -> AppResult<()> {
+    let mut conn = lock_conn(&state)?;
+    sync_service::resolve_sync_conflict(
+        &mut conn,
+        &state.device_id,
+        &session_token,
+        conflict_id,
+        resolution,
+    )
+}
+
+#[tauri::command]
+pub fn run_sync_now(
+    state: State<'_, DbState>,
+    session_token: String,
+    shared_secret: Option<String>,
+) -> AppResult<SyncRunResultDto> {
+    let mut conn = lock_conn(&state)?;
+    sync_service::run_sync_now(&mut conn, &state.device_id, &session_token, shared_secret)
 }
