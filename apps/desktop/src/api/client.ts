@@ -13,6 +13,7 @@ import type {
 import type {
   AdjustmentResultDto,
   CategoryDto,
+  CrossBranchSkuDto,
   LedgerVerificationDto,
   MovementPage,
   ProductDto,
@@ -217,11 +218,21 @@ export const api = {
     filter: {
       search?: string;
       categoryId?: string;
+      scope?: 'ALL' | 'OWN' | 'INDUSTRY_PENDING' | 'VERIFIED';
       includeInactive?: boolean;
       limit?: number;
       offset?: number;
     },
   ) => call<ProductListPage>('list_products', { sessionToken, filter }),
+
+  verifyProductForLocation: (
+    sessionToken: string,
+    input: {
+      productId: string;
+      status: 'VERIFIED' | 'REJECTED';
+      comment: string;
+    },
+  ) => call<void>('verify_product_for_location', { sessionToken, input }),
 
   getProduct: (sessionToken: string, productId: string) =>
     call<ProductDto>('get_product', { sessionToken, productId }),
@@ -306,6 +317,11 @@ export const api = {
   verifyInventoryLedger: (sessionToken: string) =>
     call<LedgerVerificationDto>('verify_inventory_ledger', { sessionToken }),
 
+  getCrossBranchAvailability: (
+    sessionToken: string,
+    params: { search?: string; onlyOutOfStockHere: boolean; limit?: number },
+  ) => call<CrossBranchSkuDto[]>('get_cross_branch_availability', { sessionToken, ...params }),
+
   listTransfers: (
     sessionToken: string,
     filter: {
@@ -358,6 +374,7 @@ export const api = {
     input: {
       transferId: string;
       notes: string;
+      deliveryComment?: string;
       items: { itemId: string; receivedQty: number; discrepancyNote: string }[];
       managerApprovalId?: string;
     },

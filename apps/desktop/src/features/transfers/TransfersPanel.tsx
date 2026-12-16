@@ -28,6 +28,7 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
   const [locations, setLocations] = useState<LocationDto[]>([]);
   const [transfers, setTransfers] = useState<TransferSummaryDto[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
+  const [incomingOnly, setIncomingOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
   // Detail / action modal
   const [detail, setDetail] = useState<TransferDetailDto | null>(null);
   const [actionNotes, setActionNotes] = useState('');
+  const [deliveryComment, setDeliveryComment] = useState('');
   const [dispatchQtyMap, setDispatchQtyMap] = useState<Record<string, number>>({});
   const [receiveMap, setReceiveMap] = useState<Record<string, { qty: number; note: string }>>({});
   const [busyAction, setBusyAction] = useState(false);
@@ -95,6 +97,7 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
       const d = await api.getTransfer(session.sessionToken, id);
       setDetail(d);
       setActionNotes('');
+      setDeliveryComment(d.summary.deliveryComment || '');
       const dMap: Record<string, number> = {};
       const rMap: Record<string, { qty: number; note: string }> = {};
       for (const item of d.items) {
@@ -177,6 +180,7 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
       const updated = await api.receiveTransfer(session.sessionToken, {
         transferId: detail.summary.id,
         notes: actionNotes,
+        deliveryComment: deliveryComment.trim() || undefined,
         items: detail.items
           .filter((i) => i.dispatchedQty > 0)
           .map((i) => ({
@@ -263,6 +267,18 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
           </button>
         ))}
 
+        <button
+          type="button"
+          onClick={() => setIncomingOnly((v) => !v)}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold border cursor-pointer ${
+            incomingOnly
+              ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300'
+              : 'bg-stone-900 border-stone-800 text-stone-300 hover:bg-stone-800'
+          }`}
+        >
+          Incoming to {session.locationCode}
+        </button>
+
         <div className="relative flex-1 min-w-[200px] max-w-xs ml-auto">
           <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5" />
           <input
@@ -301,7 +317,9 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-800">
-              {transfers.map((t) => (
+              {transfers
+                .filter((t) => !incomingOnly || t.toLocationId === session.locationId)
+                .map((t) => (
                 <tr key={t.id} className="hover:bg-stone-800/40">
                   <td className="px-4 py-3 font-mono text-amber-300 font-semibold">
                     {t.transferNo}
@@ -504,6 +522,11 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
                   {detail.summary.fromLocationName} ({detail.summary.fromLocationCode}) →{' '}
                   {detail.summary.toLocationName} ({detail.summary.toLocationCode})
                 </div>
+                {detail.summary.deliveryComment && (
+                  <div className="mt-2 rounded bg-amber-950/50 border border-amber-700/50 px-2.5 py-1.5 text-xs text-amber-200">
+                    Delivery Comment: {detail.summary.deliveryComment}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -568,22 +591,62 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
                       item.dispatchedQty > 0 &&
                       canReceive &&
                       session.locationId === detail.summary.toLocationId ? (
-                        <input
-                          type="number"
-                          min={0}
-                          max={item.dispatchedQty}
-                          value={receiveMap[item.id]?.qty ?? item.dispatchedQty}
-                          onChange={(e) =>
-                            setReceiveMap((prev) => ({
-                              ...prev,
-                              [item.id]: {
-                                qty: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
-                                note: prev[item.id]?.note ?? '',
-                              },
-                            }))
-                          }
-                          className="w-20 rounded bg-stone-950 border border-stone-700 px-2 py-1 text-right text-stone-100"
-                        />
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReceiveMap((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  qty: item.dispatchedQty,
+                                  note: prev[item.id]?.note ?? '',
+                                },
+                              }))
+                            }
+                            className={`rounded px-2 py-0.5 text-[10px] font-semibold border cursor-pointer ${
+                              (receiveMap[item.id]?.qty ?? item.dispatchedQty) === item.dispatchedQty
+                                ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300'
+                                : 'border-stone-700 text-stone-400'
+                            }`}
+                          >
+                            Available
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReceiveMap((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  qty: 0,
+                                  note: prev[item.id]?.note || 'Not available in delivery',
+                                },
+                              }))
+                            }
+                            className={`rounded px-2 py-0.5 text-[10px] font-semibold border cursor-pointer ${
+                              (receiveMap[item.id]?.qty ?? item.dispatchedQty) === 0
+                                ? 'bg-red-600/20 border-red-500 text-red-300'
+                                : 'border-stone-700 text-stone-400'
+                            }`}
+                          >
+                            Not Avail
+                          </button>
+                          <input
+                            type="number"
+                            min={0}
+                            max={item.dispatchedQty}
+                            value={receiveMap[item.id]?.qty ?? item.dispatchedQty}
+                            onChange={(e) =>
+                              setReceiveMap((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  qty: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                                  note: prev[item.id]?.note ?? '',
+                                },
+                              }))
+                            }
+                            className="w-16 rounded bg-stone-950 border border-stone-700 px-2 py-1 text-right text-stone-100"
+                          />
+                        </div>
                       ) : (
                         item.receivedQty
                       )}
@@ -628,6 +691,17 @@ export const TransfersPanel: React.FC<Props> = ({ session }) => {
                   onChange={(e) => setActionNotes(e.target.value)}
                   className="w-full rounded-lg bg-stone-900 border border-stone-700 px-3 py-1.5 text-xs text-stone-100"
                 />
+                {detail.summary.status === 'DISPATCHED' &&
+                  canReceive &&
+                  session.locationId === detail.summary.toLocationId && (
+                    <textarea
+                      rows={2}
+                      placeholder="Delivery verification comment (optional, or explain missing/unavailable items)..."
+                      value={deliveryComment}
+                      onChange={(e) => setDeliveryComment(e.target.value)}
+                      className="w-full rounded-lg bg-stone-900 border border-stone-700 px-3 py-1.5 text-xs text-stone-100"
+                    />
+                  )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[11px] text-stone-400">
                     {detail.summary.status === 'APPROVED' &&

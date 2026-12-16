@@ -104,11 +104,32 @@ pub fn save_location(
             }
 
             let id = new_id();
+            let parent_warehouse_id: Option<String> = if location_type == "OUTLET" {
+                tx.query_row(
+                    "SELECT id FROM locations WHERE location_type = 'FACTORY' AND is_active = 1 ORDER BY created_at LIMIT 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?
+            } else {
+                None
+            };
             tx.execute(
-                "INSERT INTO locations (id, code, name, location_type, invoice_prefix, address, phone, is_active, created_at, updated_at, version)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?8, 1)",
-                params![id, code, name, location_type, prefix, address, phone, now],
+                "INSERT INTO locations (id, code, name, location_type, invoice_prefix, address, phone, is_active, parent_warehouse_id, created_at, updated_at, version)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9, ?9, 1)",
+                params![id, code, name, location_type, prefix, address, phone, parent_warehouse_id, now],
             )?;
+            if location_type == "OUTLET" {
+                // Any existing Industry (FACTORY) products are queued as PENDING verification for this new outlet.
+                tx.execute(
+                    "INSERT OR IGNORE INTO product_verifications (product_id, location_id, status, comment, updated_at)
+                     SELECT p.id, ?1, 'PENDING', '', ?2
+                     FROM products p
+                     JOIN locations l ON l.id = p.origin_location_id
+                     WHERE l.location_type = 'FACTORY'",
+                    params![id, now],
+                )?;
+            }
             // All active administrators and the creator get access to the new location.
             tx.execute(
                 "INSERT OR IGNORE INTO user_locations (user_id, location_id)

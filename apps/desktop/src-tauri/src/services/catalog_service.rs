@@ -189,6 +189,9 @@ pub struct ProductDto {
     pub description: String,
     pub material: String,
     pub is_active: bool,
+    pub origin_location_id: Option<String>,
+    pub origin_location_code: Option<String>,
+    pub origin_location_type: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub version: i64,
@@ -209,6 +212,11 @@ pub struct ProductListItemDto {
     pub min_retail_paisa: Option<i64>,
     pub max_retail_paisa: Option<i64>,
     pub total_on_hand: i64,
+    pub origin_location_id: Option<String>,
+    pub origin_location_code: Option<String>,
+    pub origin_location_type: Option<String>,
+    pub verification_status: Option<String>,
+    pub verification_comment: String,
     pub updated_at: String,
 }
 
@@ -224,9 +232,18 @@ pub struct ProductListPage {
 pub struct ProductListFilter {
     pub search: Option<String>,
     pub category_id: Option<String>,
+    pub scope: Option<String>,
     pub include_inactive: Option<bool>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifyProductInput {
+    pub product_id: String,
+    pub status: String,
+    pub comment: String,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -317,8 +334,11 @@ pub(crate) fn fetch_product(conn: &Connection, product_id: &str, show_cost: bool
     let header = conn
         .query_row(
             "SELECT p.id, p.category_id, c.code, c.name, p.name, p.description, p.material,
-                    p.is_active, p.created_at, p.updated_at, p.version
-             FROM products p JOIN categories c ON c.id = p.category_id
+                    p.is_active, p.origin_location_id, ol.code, ol.location_type,
+                    p.created_at, p.updated_at, p.version
+             FROM products p
+             JOIN categories c ON c.id = p.category_id
+             LEFT JOIN locations ol ON ol.id = p.origin_location_id
              WHERE p.id = ?1",
             params![product_id],
             |r| {
@@ -331,9 +351,12 @@ pub(crate) fn fetch_product(conn: &Connection, product_id: &str, show_cost: bool
                     description: r.get(5)?,
                     material: r.get(6)?,
                     is_active: r.get::<_, i64>(7)? == 1,
-                    created_at: r.get(8)?,
-                    updated_at: r.get(9)?,
-                    version: r.get(10)?,
+                    origin_location_id: r.get(8)?,
+                    origin_location_code: r.get(9)?,
+                    origin_location_type: r.get(10)?,
+                    created_at: r.get(11)?,
+                    updated_at: r.get(12)?,
+                    version: r.get(13)?,
                     variants: Vec::new(),
                 })
             },
@@ -382,7 +405,7 @@ pub fn list_products(
     session_token: &str,
     filter: ProductListFilter,
 ) -> AppResult<ProductListPage> {
-    require_permission(conn, session_token, "catalog.view")?;
+    let ctx = require_permission(conn, session_token, "catalog.view")?;
     let (limit, offset) = page_bounds(filter.limit, filter.offset, 50, 200);
 
     let mut where_sql = String::from(" WHERE (? = 1 OR p.is_active = 1)");
@@ -391,6 +414,16 @@ pub fn list_products(
     if let Some(cat) = filter.category_id.as_deref().filter(|s| !s.is_empty()) {
         where_sql.push_str(" AND p.category_id = ?");
         values.push(Value::Text(cat.to_string()));
+    }
+    let scope = filter.scope.as_deref().unwrap_or("ALL").trim().to_uppercase();
+    if scope == "OWN" {
+        where_sql.push_str(" AND p.origin_location_id = ?");
+        values.push(Value::Text(ctx.location_id.clone()));
+    } else if scope == "INDUSTRY_PENDING" {
+        where_sql.push_str(" AND ol.location_type = 'FACTORY' AND COALESCE(pv.status, 'PENDING') = 'PENDING'");
+    } else if scope == "VERIFIED" {
+        where_sql.push_str(" AND (p.origin_location_id = ? OR pv.status = 'VERIFIED')");
+        values.push(Value::Text(ctx.location_id.clone()));
     }
     for term in like_terms(filter.search.as_deref()) {
         where_sql.push_str(
@@ -403,10 +436,15 @@ pub fn list_products(
         }
     }
 
-    let from_sql = " FROM products p JOIN categories c ON c.id = p.category_id";
+    let from_sql = " FROM products p
+        JOIN categories c ON c.id = p.category_id
+        LEFT JOIN locations ol ON ol.id = p.origin_location_id
+        LEFT JOIN product_verifications pv ON pv.product_id = p.id AND pv.location_id = ?";
+    let mut count_values = values.clone();
+    count_values.insert(0, Value::Text(ctx.location_id.clone()));
     let total: i64 = conn.query_row(
         &format!("SELECT COUNT(*) {from_sql} {where_sql}"),
-        params_from_iter(values.iter()),
+        params_from_iter(count_values.iter()),
         |r| r.get(0),
     )?;
 
@@ -418,12 +456,13 @@ pub fn list_products(
                 (SELECT MAX(v.retail_price_paisa) FROM product_variants v WHERE v.product_id = p.id AND v.is_active = 1),
                 (SELECT COALESCE(SUM(b.on_hand_qty), 0) FROM inventory_balances b
                    JOIN product_variants v ON v.id = b.variant_id WHERE v.product_id = p.id),
+                p.origin_location_id, ol.code, ol.location_type, pv.status, COALESCE(pv.comment, ''),
                 p.updated_at
          {from_sql} {where_sql}
          ORDER BY p.name COLLATE NOCASE, p.id
          LIMIT ? OFFSET ?"
     );
-    let mut list_values = values.clone();
+    let mut list_values = count_values;
     list_values.push(Value::Integer(limit));
     list_values.push(Value::Integer(offset));
 
@@ -441,7 +480,12 @@ pub fn list_products(
             min_retail_paisa: r.get(8)?,
             max_retail_paisa: r.get(9)?,
             total_on_hand: r.get(10)?,
-            updated_at: r.get(11)?,
+            origin_location_id: r.get(11)?,
+            origin_location_code: r.get(12)?,
+            origin_location_type: r.get(13)?,
+            verification_status: r.get(14)?,
+            verification_comment: r.get(15)?,
+            updated_at: r.get(16)?,
         })
     })?;
     Ok(ProductListPage {
@@ -622,10 +666,25 @@ pub fn save_product(
             }
             let id = new_id();
             tx.execute(
-                "INSERT INTO products (id, category_id, name, description, material, is_active, created_by, created_at, updated_at, version)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, 1)",
-                params![id, input.category_id, name, description, material, input.is_active as i64, ctx.user_id, now],
+                "INSERT INTO products (id, category_id, name, description, material, is_active, origin_location_id, created_by, created_at, updated_at, version)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, 1)",
+                params![id, input.category_id, name, description, material, input.is_active as i64, ctx.location_id, ctx.user_id, now],
             )?;
+            if ctx.location_type == "FACTORY" {
+                // Queue PENDING verification for all active outlets
+                tx.execute(
+                    "INSERT OR IGNORE INTO product_verifications (product_id, location_id, status, comment, updated_at)
+                     SELECT ?1, id, 'PENDING', '', ?2 FROM locations WHERE location_type = 'OUTLET' AND is_active = 1",
+                    params![id, now],
+                )?;
+            } else {
+                // Outlet's own product is immediately verified for that outlet
+                tx.execute(
+                    "INSERT OR IGNORE INTO product_verifications (product_id, location_id, status, verified_by, comment, verified_at, updated_at)
+                     VALUES (?1, ?2, 'VERIFIED', ?3, 'Created at branch', ?4, ?4)",
+                    params![id, ctx.location_id, ctx.user_id, now],
+                )?;
+            }
             (id, None)
         }
         Some(pid) => {
@@ -762,4 +821,77 @@ pub fn save_product(
     tx.commit()?;
 
     fetch_product(conn, &product_id, show_cost)
+}
+
+/// Allows an outlet (or branch) to verify or flag an Industry product in its specific section.
+pub fn verify_product_for_location(
+    conn: &mut Connection,
+    device_id: &str,
+    session_token: &str,
+    input: VerifyProductInput,
+) -> AppResult<()> {
+    let ctx = crate::auth::authenticate_session(conn, session_token)?;
+    if !has_perm(&ctx, "catalog.manage")
+        && !has_perm(&ctx, "inventory.adjust")
+        && !has_perm(&ctx, "auth.manager_approve")
+    {
+        return Err(AppError::Forbidden("catalog.manage".into()));
+    }
+    let status = input.status.trim().to_uppercase();
+    if !matches!(status.as_str(), "VERIFIED" | "REJECTED") {
+        return Err(AppError::Validation(
+            "Verification status must be VERIFIED or REJECTED".into(),
+        ));
+    }
+    let comment = require_text("Verification comment", &input.comment, 0, 300)?;
+    if status == "REJECTED" && comment.chars().count() < 3 {
+        return Err(AppError::Validation(
+            "Please add a comment explaining why the product was flagged/rejected".into(),
+        ));
+    }
+
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let exists: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM products WHERE id = ?1)",
+        params![input.product_id],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        return Err(AppError::NotFound("Product not found".into()));
+    }
+    let now = utc_now_iso();
+    tx.execute(
+        "INSERT INTO product_verifications (product_id, location_id, status, verified_by, comment, verified_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+         ON CONFLICT(product_id, location_id) DO UPDATE SET
+            status = excluded.status,
+            verified_by = excluded.verified_by,
+            comment = excluded.comment,
+            verified_at = excluded.verified_at,
+            updated_at = excluded.updated_at",
+        params![input.product_id, ctx.location_id, status, ctx.user_id, comment, now],
+    )?;
+
+    let after = serde_json::json!({
+        "productId": input.product_id,
+        "locationId": ctx.location_id,
+        "status": status,
+        "comment": comment,
+    });
+    record_audit(
+        &tx,
+        AuditEntry {
+            location_id: Some(&ctx.location_id),
+            device_id,
+            actor_user_id: Some(&ctx.user_id),
+            manager_approval_id: None,
+            action: "PRODUCT_LOCATION_VERIFIED",
+            entity_type: "product",
+            entity_id: &input.product_id,
+            before: None,
+            after: Some(&after),
+        },
+    )?;
+    tx.commit()?;
+    Ok(())
 }

@@ -718,3 +718,125 @@ pub fn verify_inventory_ledger(conn: &Connection, session_token: &str) -> AppRes
         mismatches: find_ledger_mismatches(conn)?,
     })
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchStockCellDto {
+    pub location_id: String,
+    pub location_code: String,
+    pub location_name: String,
+    pub location_type: String,
+    pub on_hand_qty: i64,
+    pub in_transit_qty: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrossBranchSkuDto {
+    pub variant_id: String,
+    pub sku: String,
+    pub product_name: String,
+    pub category_name: String,
+    pub size: String,
+    pub colour: String,
+    pub current_location_on_hand: i64,
+    pub total_network_on_hand: i64,
+    pub locations: Vec<BranchStockCellDto>,
+}
+
+/// Shows stock for every matching SKU across Industry/Warehouse and all Outlets.
+/// When `only_out_of_stock_here` is true, returns SKUs with `<= 0` at the signed-in location
+/// so an outlet manager can immediately see which warehouse or other outlet has stock.
+pub fn get_cross_branch_availability(
+    conn: &Connection,
+    session_token: &str,
+    search: Option<String>,
+    only_out_of_stock_here: bool,
+    limit: Option<i64>,
+) -> AppResult<Vec<CrossBranchSkuDto>> {
+    let ctx = require_permission(conn, session_token, "inventory.view")?;
+    let limit = limit.unwrap_or(50).clamp(1, 200);
+
+    let mut where_sql = String::from(" WHERE v.is_active = 1 AND p.is_active = 1");
+    let mut values: Vec<Value> = Vec::new();
+    for term in like_terms(search.as_deref()) {
+        where_sql.push_str(" AND ");
+        where_sql.push_str(VARIANT_SEARCH_SQL);
+        for _ in 0..VARIANT_SEARCH_PARAMS {
+            values.push(Value::Text(term.clone()));
+        }
+    }
+    if only_out_of_stock_here {
+        where_sql.push_str(
+            " AND COALESCE((SELECT b.on_hand_qty FROM inventory_balances b WHERE b.variant_id = v.id AND b.location_id = ?), 0) <= 0",
+        );
+        values.push(Value::Text(ctx.location_id.clone()));
+    }
+    values.push(Value::Integer(limit));
+
+    let sql = format!(
+        "SELECT v.id, v.sku, p.name, c.name, v.size, v.colour
+         FROM product_variants v
+         JOIN products p ON p.id = v.product_id
+         JOIN categories c ON c.id = p.category_id
+         {where_sql}
+         ORDER BY p.name COLLATE NOCASE, v.sku
+         LIMIT ?"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let variants = stmt
+        .query_map(params_from_iter(values.iter()), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut loc_stmt = conn.prepare(
+        "SELECT l.id, l.code, l.name, l.location_type,
+                COALESCE(b.on_hand_qty, 0), COALESCE(b.in_transit_qty, 0)
+         FROM locations l
+         LEFT JOIN inventory_balances b ON b.location_id = l.id AND b.variant_id = ?1
+         WHERE l.is_active = 1
+         ORDER BY CASE l.location_type WHEN 'FACTORY' THEN 1 WHEN 'WAREHOUSE' THEN 2 ELSE 3 END, l.code",
+    )?;
+
+    let mut out = Vec::with_capacity(variants.len());
+    for (variant_id, sku, product_name, category_name, size, colour) in variants {
+        let cells = loc_stmt
+            .query_map(params![variant_id], |r| {
+                Ok(BranchStockCellDto {
+                    location_id: r.get(0)?,
+                    location_code: r.get(1)?,
+                    location_name: r.get(2)?,
+                    location_type: r.get(3)?,
+                    on_hand_qty: r.get(4)?,
+                    in_transit_qty: r.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let current_location_on_hand = cells
+            .iter()
+            .find(|c| c.location_id == ctx.location_id)
+            .map(|c| c.on_hand_qty)
+            .unwrap_or(0);
+        let total_network_on_hand = cells.iter().map(|c| c.on_hand_qty).sum();
+        out.push(CrossBranchSkuDto {
+            variant_id,
+            sku,
+            product_name,
+            category_name,
+            size,
+            colour,
+            current_location_on_hand,
+            total_network_on_hand,
+            locations: cells,
+        });
+    }
+    Ok(out)
+}

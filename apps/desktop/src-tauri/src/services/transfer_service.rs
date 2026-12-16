@@ -84,6 +84,7 @@ pub struct ReceiveItemInput {
 pub struct ReceiveTransferInput {
     pub transfer_id: String,
     pub notes: String,
+    pub delivery_comment: Option<String>,
     pub items: Vec<ReceiveItemInput>,
     pub manager_approval_id: Option<String>,
 }
@@ -118,6 +119,7 @@ pub struct TransferSummaryDto {
     pub to_location_name: String,
     pub status: String,
     pub notes: String,
+    pub delivery_comment: String,
     pub item_count: i64,
     pub total_requested: i64,
     pub total_dispatched: i64,
@@ -362,7 +364,7 @@ const SUMMARY_SELECT: &str = "SELECT t.id, t.transfer_no, t.from_location_id, lf
         (SELECT COALESCE(SUM(i.requested_qty), 0) FROM stock_transfer_items i WHERE i.transfer_id = t.id),
         (SELECT COALESCE(SUM(i.dispatched_qty), 0) FROM stock_transfer_items i WHERE i.transfer_id = t.id),
         (SELECT COALESCE(SUM(i.received_qty), 0) FROM stock_transfer_items i WHERE i.transfer_id = t.id),
-        u.full_name, t.created_at, t.dispatched_at, t.received_at
+        u.full_name, t.created_at, t.dispatched_at, t.received_at, t.delivery_comment
      FROM stock_transfers t
      JOIN locations lf ON lf.id = t.from_location_id
      JOIN locations lt ON lt.id = t.to_location_id
@@ -380,6 +382,7 @@ fn map_summary(r: &rusqlite::Row<'_>) -> rusqlite::Result<TransferSummaryDto> {
         to_location_name: r.get(7)?,
         status: r.get(8)?,
         notes: r.get(9)?,
+        delivery_comment: r.get(18)?,
         item_count: r.get(10)?,
         total_requested: r.get(11)?,
         total_dispatched: r.get(12)?,
@@ -793,6 +796,12 @@ pub fn receive_transfer(
 ) -> AppResult<TransferDetailDto> {
     let ctx = require_permission(conn, session_token, "transfers.receive")?;
     let notes = require_text("Notes", &input.notes, 0, 500)?;
+    let delivery_comment = require_text(
+        "Delivery comment",
+        input.delivery_comment.as_deref().unwrap_or(""),
+        0,
+        500,
+    )?;
 
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let header = load_header(&tx, &input.transfer_id)?;
@@ -937,9 +946,9 @@ pub fn receive_transfer(
     let now = utc_now_iso();
     tx.execute(
         "UPDATE stock_transfers SET status = 'RECEIVED', received_by = ?1, received_at = ?2, receive_approval_id = ?3,
-                updated_at = ?2, version = version + 1
-         WHERE id = ?4",
-        params![ctx.user_id, now, approval_id, input.transfer_id],
+                delivery_comment = ?4, updated_at = ?2, version = version + 1
+         WHERE id = ?5",
+        params![ctx.user_id, now, approval_id, delivery_comment, input.transfer_id],
     )?;
     record_event(&tx, &input.transfer_id, "RECEIVED", &ctx, device_id, &notes)?;
     audit_transfer(
@@ -950,7 +959,7 @@ pub fn receive_transfer(
         "TRANSFER_RECEIVED",
         &input.transfer_id,
         Some(&json!({ "status": "DISPATCHED" })),
-        &json!({ "status": "RECEIVED", "notes": notes, "hasShortage": has_shortage, "lines": audit_lines }),
+        &json!({ "status": "RECEIVED", "notes": notes, "deliveryComment": delivery_comment, "hasShortage": has_shortage, "lines": audit_lines }),
     )?;
     tx.commit()?;
 

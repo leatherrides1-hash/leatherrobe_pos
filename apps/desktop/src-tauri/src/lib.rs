@@ -15,6 +15,8 @@ mod tests_phase4;
 mod tests_phase5;
 #[cfg(test)]
 mod tests_phase6;
+#[cfg(test)]
+mod tests_phase7;
 
 use tauri::Manager;
 
@@ -56,11 +58,13 @@ pub fn run() {
             commands::suggest_product_code,
             commands::search_variants,
             commands::save_product,
+            commands::verify_product_for_location,
             commands::list_stock_levels,
             commands::count_low_stock,
             commands::list_movements,
             commands::create_adjustment,
             commands::verify_inventory_ledger,
+            commands::get_cross_branch_availability,
             commands::list_transfers,
             commands::get_transfer,
             commands::create_transfer,
@@ -739,6 +743,7 @@ mod tests {
             ReceiveTransferInput {
                 transfer_id: trf.summary.id.clone(),
                 notes: "Counted at outlet".into(),
+                delivery_comment: None,
                 items: vec![
                     ReceiveItemInput {
                         item_id: item_m_id,

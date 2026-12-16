@@ -31,6 +31,9 @@ export interface ProductDto {
   description: string;
   material: string;
   isActive: boolean;
+  originLocationId: string | null;
+  originLocationCode: string | null;
+  originLocationType: string | null;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -49,6 +52,11 @@ export interface ProductListItemDto {
   minRetailPaisa: number | null;
   maxRetailPaisa: number | null;
   totalOnHand: number;
+  originLocationId: string | null;
+  originLocationCode: string | null;
+  originLocationType: string | null;
+  verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | null;
+  verificationComment: string;
   updatedAt: string;
 }
 
@@ -166,6 +174,7 @@ export interface TransferSummaryDto {
   toLocationName: string;
   status: 'DRAFT' | 'APPROVED' | 'DISPATCHED' | 'RECEIVED' | 'CANCELLED';
   notes: string;
+  deliveryComment: string;
   itemCount: number;
   totalRequested: number;
   totalDispatched: number;
@@ -217,4 +226,25 @@ export interface TransferDetailDto {
 export interface TransferPage {
   items: TransferSummaryDto[];
   total: number;
+}
+
+export interface BranchStockCellDto {
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  locationType: string;
+  onHandQty: number;
+  inTransitQty: number;
+}
+
+export interface CrossBranchSkuDto {
+  variantId: string;
+  sku: string;
+  productName: string;
+  categoryName: string;
+  size: string;
+  colour: string;
+  currentLocationOnHand: number;
+  totalNetworkOnHand: number;
+  locations: BranchStockCellDto[];
 }

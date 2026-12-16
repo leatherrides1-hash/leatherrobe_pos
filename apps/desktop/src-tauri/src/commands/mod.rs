@@ -13,11 +13,11 @@ use crate::services::auth_service::{
 };
 use crate::services::catalog_service::{
     self, CategoryDto, ProductDto, ProductListFilter, ProductListPage, SaveCategoryInput,
-    SaveProductInput, VariantSearchInput, VariantSearchResultDto,
+    SaveProductInput, VariantSearchInput, VariantSearchResultDto, VerifyProductInput,
 };
 use crate::services::inventory_service::{
-    self, AdjustmentResultDto, CreateAdjustmentInput, LedgerVerificationDto, MovementFilter,
-    MovementPage, StockLevelFilter, StockLevelPage,
+    self, AdjustmentResultDto, CreateAdjustmentInput, CrossBranchSkuDto, LedgerVerificationDto,
+    MovementFilter, MovementPage, StockLevelFilter, StockLevelPage,
 };
 use crate::services::location_service::{self, SaveLocationInput};
 use crate::services::cash_service::{
@@ -272,6 +272,16 @@ pub fn save_product(
 }
 
 #[tauri::command]
+pub fn verify_product_for_location(
+    state: State<'_, DbState>,
+    session_token: String,
+    input: VerifyProductInput,
+) -> AppResult<()> {
+    let mut conn = lock_conn(&state)?;
+    catalog_service::verify_product_for_location(&mut conn, &state.device_id, &session_token, input)
+}
+
+#[tauri::command]
 pub fn list_stock_levels(
     state: State<'_, DbState>,
     session_token: String,
@@ -318,6 +328,24 @@ pub fn verify_inventory_ledger(
 ) -> AppResult<LedgerVerificationDto> {
     let conn = lock_conn(&state)?;
     inventory_service::verify_inventory_ledger(&conn, &session_token)
+}
+
+#[tauri::command]
+pub fn get_cross_branch_availability(
+    state: State<'_, DbState>,
+    session_token: String,
+    search: Option<String>,
+    only_out_of_stock_here: bool,
+    limit: Option<i64>,
+) -> AppResult<Vec<CrossBranchSkuDto>> {
+    let conn = lock_conn(&state)?;
+    inventory_service::get_cross_branch_availability(
+        &conn,
+        &session_token,
+        search,
+        only_out_of_stock_here,
+        limit,
+    )
 }
 
 #[tauri::command]

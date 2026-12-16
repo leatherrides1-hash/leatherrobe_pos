@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ClipboardCheck, History, Package, PlusCircle, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, ClipboardCheck, History, Package, PlusCircle, Search, Trash2 } from 'lucide-react';
 import { api, ApiError } from '../../api/client';
 import { VariantSearchPicker } from '../../components/VariantSearchPicker';
 import { ManagerApprovalModal } from '../auth/ManagerApprovalModal';
 import type { LocationDto, SessionDto } from '../../types/phase1';
 import type {
+  CrossBranchSkuDto,
   LedgerVerificationDto,
   MovementDto,
   StockLevelDto,
@@ -17,7 +18,7 @@ interface Props {
   session: SessionDto;
 }
 
-type SubTab = 'levels' | 'adjust' | 'movements';
+type SubTab = 'levels' | 'cross' | 'adjust' | 'movements';
 
 const REASONS = [
   { code: 'OPENING_STOCK', label: 'Opening Stock' },
@@ -41,6 +42,8 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
   const [includeZero, setIncludeZero] = useState(false);
 
   const [stockPage, setStockPage] = useState<StockLevelPage | null>(null);
+  const [crossRows, setCrossRows] = useState<CrossBranchSkuDto[]>([]);
+  const [onlyOutOfStockHere, setOnlyOutOfStockHere] = useState(true);
   const [movements, setMovements] = useState<MovementDto[]>([]);
   const [movementTotal, setMovementTotal] = useState(0);
   const [verification, setVerification] = useState<LedgerVerificationDto | null>(null);
@@ -80,6 +83,13 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
           offset: 0,
         });
         setStockPage(page);
+      } else if (subTab === 'cross') {
+        const rows = await api.getCrossBranchAvailability(session.sessionToken, {
+          search: search.trim() || undefined,
+          onlyOutOfStockHere,
+          limit: 100,
+        });
+        setCrossRows(rows);
       } else if (subTab === 'movements') {
         const page = await api.listMovements(session.sessionToken, {
           locationId: locationId || undefined,
@@ -95,7 +105,7 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
     } finally {
       setLoading(false);
     }
-  }, [includeZero, locationId, lowStockOnly, search, session.sessionToken, subTab]);
+  }, [includeZero, locationId, lowStockOnly, onlyOutOfStockHere, search, session.sessionToken, subTab]);
 
   useEffect(() => {
     void loadLocations();
@@ -190,6 +200,17 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
         >
           <Package className="w-3.5 h-3.5" /> Stock Levels
         </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('cross')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+            subTab === 'cross'
+              ? 'bg-amber-600 text-stone-950'
+              : 'bg-stone-900 border border-stone-800 text-stone-300 hover:bg-stone-800'
+          }`}
+        >
+          <Building2 className="w-3.5 h-3.5" /> Cross-Branch Stock
+        </button>
         {canAdjust && (
           <button
             type="button"
@@ -256,18 +277,20 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
 
       {subTab !== 'adjust' && (
         <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={locationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            className="rounded-lg bg-stone-900 border border-stone-700 px-3 py-2 text-xs text-stone-100"
-          >
-            <option value="">All Locations</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                [{l.code}] {l.name}
-              </option>
-            ))}
-          </select>
+          {subTab !== 'cross' && (
+            <select
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className="rounded-lg bg-stone-900 border border-stone-700 px-3 py-2 text-xs text-stone-100"
+            >
+              <option value="">All Locations</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  [{l.code}] {l.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <div className="relative flex-1 min-w-[220px] max-w-sm">
             <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5" />
@@ -280,6 +303,16 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
             />
           </div>
 
+          {subTab === 'cross' && (
+            <label className="flex items-center gap-1.5 text-xs text-amber-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyOutOfStockHere}
+                onChange={(e) => setOnlyOutOfStockHere(e.target.checked)}
+              />
+              Only out-of-stock at {session.locationCode}
+            </label>
+          )}
           {subTab === 'levels' && (
             <>
               <label className="flex items-center gap-1.5 text-xs text-stone-300 cursor-pointer">
@@ -299,6 +332,70 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
                 Include zero stock
               </label>
             </>
+          )}
+        </div>
+      )}
+
+      {subTab === 'cross' && (
+        <div className="bg-stone-900 border border-stone-800 rounded-xl overflow-hidden">
+          {loading ? (
+            <div className="p-6 text-sm text-stone-400">Checking cross-branch availability...</div>
+          ) : crossRows.length === 0 ? (
+            <div className="p-8 text-center text-sm text-stone-400">
+              {onlyOutOfStockHere
+                ? `No out-of-stock SKUs at ${session.locationCode} matching your filter.`
+                : 'No matching SKUs found.'}
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="bg-stone-950/70 uppercase text-stone-400 border-b border-stone-800">
+                <tr>
+                  <th className="px-4 py-3">SKU</th>
+                  <th className="px-4 py-3">Product</th>
+                  <th className="px-4 py-3">Variant</th>
+                  <th className="px-4 py-3 text-right">Here ({session.locationCode})</th>
+                  <th className="px-4 py-3 text-right">Network Total</th>
+                  <th className="px-4 py-3">Availability Across Industry / Warehouses / Outlets</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-800">
+                {crossRows.map((row) => (
+                  <tr key={row.variantId} className="hover:bg-stone-800/40">
+                    <td className="px-4 py-3 font-mono text-amber-300">{row.sku}</td>
+                    <td className="px-4 py-3 font-semibold text-stone-100">{row.productName}</td>
+                    <td className="px-4 py-3 text-stone-300">
+                      {[row.size, row.colour].filter(Boolean).join(' / ') || '—'}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-stone-200">
+                      <span className={row.currentLocationOnHand <= 0 ? 'text-red-400' : 'text-emerald-300'}>
+                        {row.currentLocationOnHand}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-stone-200">
+                      {row.totalNetworkOnHand}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {row.locations.map((cell) => (
+                          <span
+                            key={cell.locationId}
+                            className={`rounded px-2 py-0.5 text-[11px] font-mono border ${
+                              cell.onHandQty > 0
+                                ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
+                                : 'bg-stone-950 border-stone-800 text-stone-500'
+                            }`}
+                            title={`${cell.locationName} (${cell.locationType})`}
+                          >
+                            {cell.locationCode}: {cell.onHandQty}
+                            {cell.inTransitQty > 0 ? ` (+${cell.inTransitQty} transit)` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
       )}
