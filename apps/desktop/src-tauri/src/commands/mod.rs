@@ -50,7 +50,8 @@ use crate::services::report_service::{
 };
 use crate::services::settings_service::{self, ReceiptSettingsDto, SystemSettingsDto};
 use crate::services::sync_service::{
-    self, SyncConflictDto, SyncOutboxItemDto, SyncRunResultDto, SyncStatusDto,
+    self, HubStockResponseDto, SyncConflictDto, SyncOutboxItemDto, SyncRunResultDto,
+    SyncStatusDto,
 };
 use crate::services::transfer_service::{
     self, CancelTransferInput, CreateTransferInput, DispatchTransferInput, ReceiveTransferInput,
@@ -1006,4 +1007,24 @@ pub fn run_sync_now(
 ) -> AppResult<SyncRunResultDto> {
     let mut conn = lock_conn(&state)?;
     sync_service::run_sync_now(&mut conn, &state.device_id, &session_token, shared_secret)
+}
+
+#[tauri::command]
+pub fn get_hub_stock_availability(
+    state: State<'_, DbState>,
+    session_token: String,
+    shared_secret: Option<String>,
+    search: Option<String>,
+    only_out_of_stock_here: bool,
+    limit: Option<i64>,
+) -> AppResult<HubStockResponseDto> {
+    let conn = lock_conn(&state)?;
+    sync_service::fetch_hub_stock_availability(
+        &conn,
+        &session_token,
+        shared_secret.as_deref(),
+        search,
+        only_out_of_stock_here,
+        limit,
+    )
 }

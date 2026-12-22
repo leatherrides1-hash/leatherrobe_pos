@@ -127,6 +127,7 @@ pub fn run() {
             commands::list_sync_conflicts,
             commands::resolve_sync_conflict,
             commands::run_sync_now,
+            commands::get_hub_stock_availability,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LeatherRobeInds POS");

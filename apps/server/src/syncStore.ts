@@ -47,10 +47,39 @@ export interface ConsolidatedSummary {
   openConflictsCount: number;
 }
 
+export interface BranchStockCellDto {
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  locationType: string;
+  onHandQty: number;
+  inTransitQty: number;
+}
+
+export interface CrossBranchSkuDto {
+  variantId: string;
+  sku: string;
+  productName: string;
+  categoryName: string;
+  size: string;
+  colour: string;
+  currentLocationOnHand: number;
+  totalNetworkOnHand: number;
+  locations: BranchStockCellDto[];
+}
+
+export interface HubStockQuery {
+  search?: string;
+  currentLocationId?: string;
+  onlyOutOfStockHere?: boolean;
+  limit?: number;
+}
+
 export interface SyncStore {
   pushEvents(deviceId: string, events: SyncEventInput[]): Promise<PushResult>;
   pullEvents(sinceSeq: number, limit: number): Promise<{ events: PullEventDto[]; latestSeq: number }>;
   getConsolidatedSummary(): Promise<ConsolidatedSummary>;
+  getHubStockAvailability(query: HubStockQuery): Promise<CrossBranchSkuDto[]>;
 }
 
 const MUTABLE_MASTER_TYPES = new Set([
@@ -209,6 +238,22 @@ export class PgSyncStore implements SyncStore {
                DO UPDATE SET version = EXCLUDED.version, payload_json = EXCLUDED.payload_json, updated_at = NOW()`,
               [ev.entityType, ev.entityId, incomingVersion, JSON.stringify(ev.payload)],
             );
+            if (ev.entityType === 'location') {
+              await client.query(
+                `INSERT INTO locations (id, code, name, location_type, invoice_prefix, is_active, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, NOW())
+                 ON CONFLICT (id)
+                 DO UPDATE SET name = EXCLUDED.name, is_active = EXCLUDED.is_active, updated_at = NOW()`,
+                [
+                  ev.entityId,
+                  String(ev.payload.code ?? ev.entityId),
+                  String(ev.payload.name ?? ''),
+                  String(ev.payload.locationType ?? 'OUTLET'),
+                  String(ev.payload.invoicePrefix ?? ev.entityId.slice(0, 6)),
+                  ev.payload.isActive !== false,
+                ],
+              );
+            }
           }
         }
       }
@@ -287,6 +332,119 @@ export class PgSyncStore implements SyncStore {
       openConflictsCount: Number(row.conflicts),
     };
   }
+
+  async getHubStockAvailability(query: HubStockQuery): Promise<CrossBranchSkuDto[]> {
+    const limit = Math.min(200, Math.max(1, query.limit ?? 100));
+    const search = (query.search ?? '').trim().toLowerCase();
+
+    const [locRes, varRes, balRes] = await Promise.all([
+      this.pool.query<{
+        id: string;
+        code: string;
+        name: string;
+        location_type: string;
+      }>(
+        `SELECT id, code, name, location_type
+         FROM locations
+         WHERE is_active = TRUE
+         ORDER BY CASE location_type WHEN 'FACTORY' THEN 1 WHEN 'WAREHOUSE' THEN 2 ELSE 3 END, code`,
+      ),
+      this.pool.query<{
+        variant_id: string;
+        sku: string;
+        size: string;
+        colour: string;
+        product_name: string;
+        category_name: string;
+      }>(
+        `SELECT
+           v.entity_id AS variant_id,
+           COALESCE(v.payload_json->>'sku', v.entity_id) AS sku,
+           COALESCE(v.payload_json->>'size', '') AS size,
+           COALESCE(v.payload_json->>'colour', '') AS colour,
+           COALESCE(p.payload_json->>'name', v.entity_id) AS product_name,
+           COALESCE(c.payload_json->>'name', '') AS category_name
+         FROM central_master_entities v
+         LEFT JOIN central_master_entities p
+           ON p.entity_type = 'product' AND p.entity_id = v.payload_json->>'productId'
+         LEFT JOIN central_master_entities c
+           ON c.entity_type = 'category' AND c.entity_id = p.payload_json->>'categoryId'
+         WHERE v.entity_type = 'product_variant'
+           AND COALESCE((v.payload_json->>'isActive')::boolean, TRUE) = TRUE
+           AND COALESCE((p.payload_json->>'isActive')::boolean, TRUE) = TRUE
+           AND ($1 = '' OR LOWER(
+             COALESCE(v.payload_json->>'sku', '') || ' ' ||
+             COALESCE(p.payload_json->>'name', '') || ' ' ||
+             COALESCE(c.payload_json->>'name', '') || ' ' ||
+             COALESCE(v.payload_json->>'size', '') || ' ' ||
+             COALESCE(v.payload_json->>'colour', '')
+           ) LIKE '%' || $1 || '%')
+         ORDER BY product_name, sku
+         LIMIT $2`,
+        [search, limit],
+      ),
+      this.pool.query<{
+        variant_id: string;
+        location_id: string;
+        bucket: string;
+        qty: string;
+      }>(
+        `SELECT
+           variant_id,
+           location_id,
+           COALESCE(payload_json->>'bucket', 'ON_HAND') AS bucket,
+           COALESCE(SUM(qty_delta), 0) AS qty
+         FROM central_stock_movements
+         GROUP BY variant_id, location_id, COALESCE(payload_json->>'bucket', 'ON_HAND')`,
+      ),
+    ]);
+
+    const balanceMap = new Map<string, { onHand: number; inTransit: number }>();
+    for (const b of balRes.rows) {
+      const k = `${b.variant_id}:${b.location_id}`;
+      const entry = balanceMap.get(k) ?? { onHand: 0, inTransit: 0 };
+      if (b.bucket === 'IN_TRANSIT') {
+        entry.inTransit += Number(b.qty);
+      } else {
+        entry.onHand += Number(b.qty);
+      }
+      balanceMap.set(k, entry);
+    }
+
+    const out: CrossBranchSkuDto[] = [];
+    for (const v of varRes.rows) {
+      const cells: BranchStockCellDto[] = locRes.rows.map((l) => {
+        const b = balanceMap.get(`${v.variant_id}:${l.id}`) ?? { onHand: 0, inTransit: 0 };
+        return {
+          locationId: l.id,
+          locationCode: l.code,
+          locationName: l.name,
+          locationType: l.location_type,
+          onHandQty: b.onHand,
+          inTransitQty: b.inTransit,
+        };
+      });
+      const currentLocationOnHand = query.currentLocationId
+        ? (cells.find((c) => c.locationId === query.currentLocationId)?.onHandQty ?? 0)
+        : 0;
+      if (query.onlyOutOfStockHere && query.currentLocationId && currentLocationOnHand > 0) {
+        continue;
+      }
+      const totalNetworkOnHand = cells.reduce((sum, c) => sum + c.onHandQty, 0);
+      out.push({
+        variantId: v.variant_id,
+        sku: v.sku,
+        productName: v.product_name,
+        categoryName: v.category_name,
+        size: v.size,
+        colour: v.colour,
+        currentLocationOnHand,
+        totalNetworkOnHand,
+        locations: cells,
+      });
+    }
+    return out;
+  }
 }
 
 export class InMemorySyncStore implements SyncStore {
@@ -296,6 +454,12 @@ export class InMemorySyncStore implements SyncStore {
   private readonly returns = new Map<string, number>();
   private readonly expenses = new Map<string, number>();
   private readonly master = new Map<string, { version: number; payload: Record<string, unknown> }>();
+  private readonly stockMovements: {
+    locationId: string;
+    variantId: string;
+    bucket: string;
+    qtyDelta: number;
+  }[] = [];
   private readonly conflicts: SyncConflictDto[] = [];
 
   async pushEvents(deviceId: string, events: SyncEventInput[]): Promise<PushResult> {
@@ -326,6 +490,13 @@ export class InMemorySyncStore implements SyncStore {
         this.returns.set(ev.entityId, Number(ev.payload.refundTotalPaisa ?? 0));
       } else if (ev.entityType === 'expense') {
         this.expenses.set(ev.entityId, Number(ev.payload.amountPaisa ?? 0));
+      } else if (ev.entityType === 'stock_movement') {
+        this.stockMovements.push({
+          locationId: ev.locationId,
+          variantId: String(ev.payload.variantId ?? ''),
+          bucket: String(ev.payload.bucket ?? 'ON_HAND'),
+          qtyDelta: Number(ev.payload.qtyDelta ?? 0),
+        });
       } else if (MUTABLE_MASTER_TYPES.has(ev.entityType)) {
         const key = `${ev.entityType}:${ev.entityId}`;
         const incomingVersion = Number(ev.payload.version ?? 1);
@@ -370,5 +541,86 @@ export class InMemorySyncStore implements SyncStore {
       syncedEventCount: this.processed.size,
       openConflictsCount: this.conflicts.filter((c) => c.status === 'OPEN').length,
     };
+  }
+
+  async getHubStockAvailability(query: HubStockQuery): Promise<CrossBranchSkuDto[]> {
+    const limit = Math.min(200, Math.max(1, query.limit ?? 100));
+    const search = (query.search ?? '').trim().toLowerCase();
+
+    const locs = Array.from(this.master.entries())
+      .filter(([k]) => k.startsWith('location:'))
+      .map(([k, v]) => ({
+        id: k.slice('location:'.length),
+        code: String(v.payload.code ?? ''),
+        name: String(v.payload.name ?? ''),
+        locationType: String(v.payload.locationType ?? 'OUTLET'),
+        isActive: v.payload.isActive !== false,
+      }))
+      .filter((l) => l.isActive);
+
+    const variants = Array.from(this.master.entries())
+      .filter(([k]) => k.startsWith('product_variant:'))
+      .map(([k, v]) => {
+        const variantId = k.slice('product_variant:'.length);
+        const prod = this.master.get(`product:${String(v.payload.productId ?? '')}`);
+        const cat = prod
+          ? this.master.get(`category:${String(prod.payload.categoryId ?? '')}`)
+          : undefined;
+        return {
+          variantId,
+          sku: String(v.payload.sku ?? variantId),
+          size: String(v.payload.size ?? ''),
+          colour: String(v.payload.colour ?? ''),
+          productName: String(prod?.payload.name ?? variantId),
+          categoryName: String(cat?.payload.name ?? ''),
+        };
+      })
+      .filter((v) => {
+        if (!search) return true;
+        return `${v.sku} ${v.productName} ${v.categoryName} ${v.size} ${v.colour}`
+          .toLowerCase()
+          .includes(search);
+      })
+      .slice(0, limit);
+
+    const out: CrossBranchSkuDto[] = [];
+    for (const v of variants) {
+      const cells: BranchStockCellDto[] = locs.map((l) => {
+        let onHand = 0;
+        let inTransit = 0;
+        for (const m of this.stockMovements) {
+          if (m.variantId === v.variantId && m.locationId === l.id) {
+            if (m.bucket === 'IN_TRANSIT') inTransit += m.qtyDelta;
+            else onHand += m.qtyDelta;
+          }
+        }
+        return {
+          locationId: l.id,
+          locationCode: l.code,
+          locationName: l.name,
+          locationType: l.locationType,
+          onHandQty: onHand,
+          inTransitQty: inTransit,
+        };
+      });
+      const currentLocationOnHand = query.currentLocationId
+        ? (cells.find((c) => c.locationId === query.currentLocationId)?.onHandQty ?? 0)
+        : 0;
+      if (query.onlyOutOfStockHere && query.currentLocationId && currentLocationOnHand > 0) {
+        continue;
+      }
+      out.push({
+        variantId: v.variantId,
+        sku: v.sku,
+        productName: v.productName,
+        categoryName: v.categoryName,
+        size: v.size,
+        colour: v.colour,
+        currentLocationOnHand,
+        totalNetworkOnHand: cells.reduce((s, c) => s + c.onHandQty, 0),
+        locations: cells,
+      });
+    }
+    return out;
   }
 }

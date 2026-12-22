@@ -66,5 +66,20 @@ export function buildServer(config: ServerConfig) {
     return config.store.getConsolidatedSummary();
   });
 
+  app.get('/api/hub/stock-availability', async (request) => {
+    const query = request.query as {
+      search?: string;
+      currentLocationId?: string;
+      onlyOutOfStockHere?: string;
+      limit?: string;
+    };
+    return config.store.getHubStockAvailability({
+      search: query.search,
+      currentLocationId: query.currentLocationId,
+      onlyOutOfStockHere: query.onlyOutOfStockHere === 'true',
+      limit: Number.parseInt(query.limit ?? '100', 10) || 100,
+    });
+  });
+
   return app;
 }

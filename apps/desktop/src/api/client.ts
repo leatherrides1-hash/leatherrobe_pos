@@ -14,6 +14,7 @@ import type {
   AdjustmentResultDto,
   CategoryDto,
   CrossBranchSkuDto,
+  HubStockResponseDto,
   LedgerVerificationDto,
   MovementPage,
   ProductDto,
@@ -321,6 +322,11 @@ export const api = {
     sessionToken: string,
     params: { search?: string; onlyOutOfStockHere: boolean; limit?: number },
   ) => call<CrossBranchSkuDto[]>('get_cross_branch_availability', { sessionToken, ...params }),
+
+  getHubStockAvailability: (
+    sessionToken: string,
+    params: { search?: string; onlyOutOfStockHere: boolean; limit?: number; sharedSecret?: string },
+  ) => call<HubStockResponseDto>('get_hub_stock_availability', { sessionToken, ...params }),
 
   listTransfers: (
     sessionToken: string,

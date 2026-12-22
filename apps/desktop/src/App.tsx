@@ -129,6 +129,18 @@ export const App: React.FC = () => {
     void loadInitialState();
   }, [loadInitialState]);
 
+  // Automatic background sync every 45s when signed in with sync permission & central server configured
+  useEffect(() => {
+    if (!session || !session.permissions.includes('sync.manage')) return;
+    const runBgSync = () => {
+      void api.runSyncNow(session.sessionToken).catch(() => {
+        // Offline or server not configured yet; retry on next interval
+      });
+    };
+    const timer = window.setInterval(runBgSync, 45_000);
+    return () => window.clearInterval(timer);
+  }, [session]);
+
   const handleAuthenticated = async (newSession: SessionDto) => {
     window.sessionStorage.setItem(SESSION_STORAGE_KEY, newSession.sessionToken);
     setSession(newSession);

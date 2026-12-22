@@ -248,3 +248,8 @@ export interface CrossBranchSkuDto {
   totalNetworkOnHand: number;
   locations: BranchStockCellDto[];
 }
+
+export interface HubStockResponseDto {
+  source: 'HUB_POSTGRES' | 'LOCAL_OFFLINE';
+  items: CrossBranchSkuDto[];
+}

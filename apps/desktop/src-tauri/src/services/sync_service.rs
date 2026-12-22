@@ -10,7 +10,15 @@ use crate::audit::{record_audit, AuditEntry};
 use crate::auth::require_permission;
 use crate::error::{AppError, AppResult};
 use crate::ids::{new_id, utc_now_iso};
+use crate::services::inventory_service::{get_cross_branch_availability, CrossBranchSkuDto};
 use crate::services::settings_service::load_system_settings;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HubStockResponseDto {
+    pub source: String,
+    pub items: Vec<CrossBranchSkuDto>,
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -420,6 +428,56 @@ fn mark_batch_failed(
     set_state_val(&tx, "last_error", msg)?;
     tx.commit()?;
     Ok(())
+}
+
+/// Queries the Central Hub (PostgreSQL) for real-time stock across all outlets/warehouses,
+/// falling back cleanly to local SQLite when offline or unconfigured.
+pub fn fetch_hub_stock_availability(
+    conn: &Connection,
+    session_token: &str,
+    shared_secret: Option<&str>,
+    search: Option<String>,
+    only_out_of_stock_here: bool,
+    limit: Option<i64>,
+) -> AppResult<HubStockResponseDto> {
+    let ctx = require_permission(conn, session_token, "inventory.view")?;
+    let sys = load_system_settings(conn)?;
+    let base_url = sys.central_server_url.trim().trim_end_matches('/').to_string();
+
+    if !base_url.is_empty() {
+        if let Ok(client) = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(4))
+            .build()
+        {
+            let mut req = client
+                .get(format!("{base_url}/api/hub/stock-availability"))
+                .query(&[
+                    ("search", search.as_deref().unwrap_or("")),
+                    ("currentLocationId", ctx.location_id.as_str()),
+                    ("onlyOutOfStockHere", if only_out_of_stock_here { "true" } else { "false" }),
+                    ("limit", &limit.unwrap_or(100).to_string()),
+                ]);
+            if let Some(secret) = shared_secret.filter(|s| !s.is_empty()) {
+                req = req.header("x-sync-secret", secret);
+            }
+            if let Ok(resp) = req.send() {
+                if resp.status().is_success() {
+                    if let Ok(items) = resp.json::<Vec<CrossBranchSkuDto>>() {
+                        return Ok(HubStockResponseDto {
+                            source: "HUB_POSTGRES".into(),
+                            items,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    let items = get_cross_branch_availability(conn, session_token, search, only_out_of_stock_here, limit)?;
+    Ok(HubStockResponseDto {
+        source: "LOCAL_OFFLINE".into(),
+        items,
+    })
 }
 
 /// Inserts a manual sync event (used for mutable master updates).

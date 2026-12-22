@@ -43,6 +43,7 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
 
   const [stockPage, setStockPage] = useState<StockLevelPage | null>(null);
   const [crossRows, setCrossRows] = useState<CrossBranchSkuDto[]>([]);
+  const [crossSource, setCrossSource] = useState<'HUB_POSTGRES' | 'LOCAL_OFFLINE'>('LOCAL_OFFLINE');
   const [onlyOutOfStockHere, setOnlyOutOfStockHere] = useState(true);
   const [movements, setMovements] = useState<MovementDto[]>([]);
   const [movementTotal, setMovementTotal] = useState(0);
@@ -84,12 +85,13 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
         });
         setStockPage(page);
       } else if (subTab === 'cross') {
-        const rows = await api.getCrossBranchAvailability(session.sessionToken, {
+        const res = await api.getHubStockAvailability(session.sessionToken, {
           search: search.trim() || undefined,
           onlyOutOfStockHere,
           limit: 100,
         });
-        setCrossRows(rows);
+        setCrossRows(res.items);
+        setCrossSource(res.source);
       } else if (subTab === 'movements') {
         const page = await api.listMovements(session.sessionToken, {
           locationId: locationId || undefined,
@@ -304,14 +306,34 @@ export const InventoryPanel: React.FC<Props> = ({ session }) => {
           </div>
 
           {subTab === 'cross' && (
-            <label className="flex items-center gap-1.5 text-xs text-amber-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyOutOfStockHere}
-                onChange={(e) => setOnlyOutOfStockHere(e.target.checked)}
-              />
-              Only out-of-stock at {session.locationCode}
-            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5 text-xs text-amber-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyOutOfStockHere}
+                  onChange={(e) => setOnlyOutOfStockHere(e.target.checked)}
+                />
+                Only out-of-stock at {session.locationCode}
+              </label>
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold border ${
+                  crossSource === 'HUB_POSTGRES'
+                    ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
+                    : 'bg-stone-900 border-stone-700 text-stone-300'
+                }`}
+              >
+                {crossSource === 'HUB_POSTGRES'
+                  ? 'LIVE HUB (PostgreSQL)'
+                  : 'LOCAL (Offline)'}
+              </span>
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="rounded border border-stone-700 px-2.5 py-1 text-xs text-stone-200 hover:bg-stone-800 cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
           )}
           {subTab === 'levels' && (
             <>

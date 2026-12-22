@@ -719,7 +719,7 @@ pub fn verify_inventory_ledger(conn: &Connection, session_token: &str) -> AppRes
     })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchStockCellDto {
     pub location_id: String,
@@ -730,7 +730,7 @@ pub struct BranchStockCellDto {
     pub in_transit_qty: i64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CrossBranchSkuDto {
     pub variant_id: String,

@@ -98,4 +98,74 @@ describe('Central Sync Server', () => {
     });
     expect(pull.json().events).toHaveLength(3);
   });
+
+  it('aggregates live multi-outlet stock availability on the hub', async () => {
+    const app = buildServer({
+      store: new InMemorySyncStore(),
+      syncSharedSecret: 'test-secret-123',
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/sync/push',
+      headers: { 'x-sync-secret': 'test-secret-123' },
+      payload: {
+        deviceId: 'dev-hub',
+        events: [
+          {
+            eventId: 'loc-fac:v1:INSERT',
+            locationId: 'fac-1',
+            entityType: 'location',
+            entityId: 'fac-1',
+            operation: 'INSERT',
+            payload: { code: 'FAC-01', name: 'Main Industry', locationType: 'FACTORY', isActive: true, version: 1 },
+          },
+          {
+            eventId: 'loc-out1:v1:INSERT',
+            locationId: 'out-1',
+            entityType: 'location',
+            entityId: 'out-1',
+            operation: 'INSERT',
+            payload: { code: 'OUT-01', name: 'Outlet 1', locationType: 'OUTLET', isActive: true, version: 1 },
+          },
+          {
+            eventId: 'prod-jkt:v1:INSERT',
+            locationId: 'fac-1',
+            entityType: 'product',
+            entityId: 'prod-jkt',
+            operation: 'INSERT',
+            payload: { categoryId: 'cat-1', name: 'Biker Jacket', isActive: true, version: 1 },
+          },
+          {
+            eventId: 'var-jkt-m:v1:INSERT',
+            locationId: 'fac-1',
+            entityType: 'product_variant',
+            entityId: 'var-jkt-m',
+            operation: 'INSERT',
+            payload: { productId: 'prod-jkt', sku: 'JKT-001-M-BLK', size: 'M', colour: 'Black', isActive: true, version: 1 },
+          },
+          {
+            eventId: 'mov-1:INSERT',
+            locationId: 'fac-1',
+            entityType: 'stock_movement',
+            entityId: 'mov-1',
+            operation: 'INSERT',
+            payload: { variantId: 'var-jkt-m', bucket: 'ON_HAND', movementType: 'PRODUCTION_IN', qtyDelta: 7 },
+          },
+        ],
+      },
+    });
+
+    const hubRes = await app.inject({
+      method: 'GET',
+      url: '/api/hub/stock-availability?currentLocationId=out-1&onlyOutOfStockHere=true',
+      headers: { 'x-sync-secret': 'test-secret-123' },
+    });
+    expect(hubRes.statusCode).toBe(200);
+    const rows = hubRes.json();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].sku).toBe('JKT-001-M-BLK');
+    expect(rows[0].currentLocationOnHand).toBe(0);
+    expect(rows[0].totalNetworkOnHand).toBe(7);
+  });
 });
