@@ -235,6 +235,9 @@ export const api = {
     },
   ) => call<void>('verify_product_for_location', { sessionToken, input }),
 
+  deleteProduct: (sessionToken: string, productId: string) =>
+    call<void>('delete_product', { sessionToken, productId }),
+
   getProduct: (sessionToken: string, productId: string) =>
     call<ProductDto>('get_product', { sessionToken, productId }),
 

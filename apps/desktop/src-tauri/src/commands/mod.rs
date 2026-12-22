@@ -283,6 +283,16 @@ pub fn verify_product_for_location(
 }
 
 #[tauri::command]
+pub fn delete_product(
+    state: State<'_, DbState>,
+    session_token: String,
+    product_id: String,
+) -> AppResult<()> {
+    let mut conn = lock_conn(&state)?;
+    catalog_service::delete_product(&mut conn, &state.device_id, &session_token, &product_id)
+}
+
+#[tauri::command]
 pub fn list_stock_levels(
     state: State<'_, DbState>,
     session_token: String,

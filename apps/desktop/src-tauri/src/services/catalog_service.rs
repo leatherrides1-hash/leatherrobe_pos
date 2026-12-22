@@ -927,3 +927,69 @@ pub fn verify_product_for_location(
     tx.commit()?;
     Ok(())
 }
+
+/// Permanently deletes a product (and its variants) only if none of its SKUs have
+/// stock movements, sales, returns, transfers, or production history.
+pub fn delete_product(
+    conn: &mut Connection,
+    device_id: &str,
+    session_token: &str,
+    product_id: &str,
+) -> AppResult<()> {
+    let ctx = require_permission(conn, session_token, "catalog.manage")?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let before = fetch_product(&tx, product_id, true)?;
+
+    let has_history: bool = tx.query_row(
+        "SELECT EXISTS(
+            SELECT 1 FROM product_variants v
+            WHERE v.product_id = ?1 AND (
+                EXISTS(SELECT 1 FROM stock_movements sm WHERE sm.variant_id = v.id) OR
+                EXISTS(SELECT 1 FROM sale_items si WHERE si.variant_id = v.id) OR
+                EXISTS(SELECT 1 FROM sales_return_items sri WHERE sri.variant_id = v.id) OR
+                EXISTS(SELECT 1 FROM stock_transfer_items sti WHERE sti.variant_id = v.id) OR
+                EXISTS(SELECT 1 FROM production_batch_items pbi WHERE pbi.variant_id = v.id)
+            )
+        )",
+        params![product_id],
+        |r| r.get(0),
+    )?;
+
+    if has_history {
+        return Err(AppError::Validation(
+            "Cannot delete this product because it already has stock movements, sales, transfers, or production history. Edit it and uncheck 'Product Active' to hide it instead.".into(),
+        ));
+    }
+
+    tx.execute(
+        "DELETE FROM inventory_balances WHERE variant_id IN (SELECT id FROM product_variants WHERE product_id = ?1)",
+        params![product_id],
+    )?;
+    tx.execute(
+        "DELETE FROM product_verifications WHERE product_id = ?1",
+        params![product_id],
+    )?;
+    tx.execute(
+        "DELETE FROM product_variants WHERE product_id = ?1",
+        params![product_id],
+    )?;
+    tx.execute("DELETE FROM products WHERE id = ?1", params![product_id])?;
+
+    let before_json = to_json(&before)?;
+    record_audit(
+        &tx,
+        AuditEntry {
+            location_id: Some(&ctx.location_id),
+            device_id,
+            actor_user_id: Some(&ctx.user_id),
+            manager_approval_id: None,
+            action: "PRODUCT_DELETED",
+            entity_type: "product",
+            entity_id: product_id,
+            before: Some(&before_json),
+            after: None,
+        },
+    )?;
+    tx.commit()?;
+    Ok(())
+}

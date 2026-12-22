@@ -3,8 +3,8 @@ use crate::services::auth_service::{
     get_bootstrap_status, initialize_admin, login, InitializeAdminInput, LoginInput,
 };
 use crate::services::catalog_service::{
-    list_categories, list_products, save_product, verify_product_for_location, ProductListFilter,
-    SaveProductInput, VariantInput, VerifyProductInput,
+    delete_product, list_categories, list_products, save_product, verify_product_for_location,
+    ProductListFilter, SaveProductInput, VariantInput, VerifyProductInput,
 };
 use crate::services::inventory_service::{
     create_adjustment, get_cross_branch_availability, AdjustmentItemInput, CreateAdjustmentInput,
@@ -344,4 +344,34 @@ fn phase7_branch_catalog_cross_stock_and_delivery_verification() {
         "Box arrived without jacket inside"
     );
     assert_eq!(received.summary.total_received, 0);
+
+    // (e) Delete product: product with history is rejected, unused product is deleted cleanly.
+    assert!(delete_product(&mut conn, &state.device_id, &fac_session.session_token, &ind_product.id).is_err());
+    let temp_prod = save_product(
+        &mut conn,
+        &state.device_id,
+        &out1_session.session_token,
+        SaveProductInput {
+            product_id: None,
+            category_id: categories[0].id.clone(),
+            name: "Temp Unused Item".into(),
+            description: "".into(),
+            material: "".into(),
+            is_active: true,
+            variants: vec![VariantInput {
+                id: None,
+                sku: "TMP-001".into(),
+                size: "S".into(),
+                colour: "Tan".into(),
+                cost_price_paisa: Some(10_000),
+                retail_price_paisa: 20_000,
+                wholesale_price_paisa: 15_000,
+                reorder_level: 1,
+                opening_stock_qty: None,
+                is_active: true,
+            }],
+        },
+    )
+    .unwrap();
+    delete_product(&mut conn, &state.device_id, &out1_session.session_token, &temp_prod.id).unwrap();
 }

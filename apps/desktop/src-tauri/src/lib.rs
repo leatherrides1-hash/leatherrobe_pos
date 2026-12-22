@@ -59,6 +59,7 @@ pub fn run() {
             commands::search_variants,
             commands::save_product,
             commands::verify_product_for_location,
+            commands::delete_product,
             commands::list_stock_levels,
             commands::count_low_stock,
             commands::list_movements,
