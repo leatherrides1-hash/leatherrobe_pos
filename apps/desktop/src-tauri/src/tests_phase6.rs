@@ -62,6 +62,7 @@ fn phase6_offline_outbox_push_pull_and_conflicts() {
                 retail_price_paisa: 300_000,
                 wholesale_price_paisa: 240_000,
                 reorder_level: 2,
+                opening_stock_qty: None,
                 is_active: true,
             }],
         },

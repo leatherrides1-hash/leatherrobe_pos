@@ -18,6 +18,7 @@ interface VariantDraft {
   retailPkr: string;
   wholesalePkr: string;
   reorderLevel: number;
+  openingStockQty: number;
   isActive: boolean;
   hasMovements: boolean;
 }
@@ -115,6 +116,7 @@ export const CatalogPanel: React.FC<Props> = ({ session }) => {
         retailPkr: '0',
         wholesalePkr: '0',
         reorderLevel: 3,
+        openingStockQty: 0,
         isActive: true,
         hasMovements: false,
       },
@@ -143,6 +145,7 @@ export const CatalogPanel: React.FC<Props> = ({ session }) => {
           retailPkr: paisaToInput(v.retailPricePaisa),
           wholesalePkr: paisaToInput(v.wholesalePricePaisa),
           reorderLevel: v.reorderLevel,
+          openingStockQty: v.totalOnHand,
           isActive: v.isActive,
           hasMovements: v.hasMovements,
         })),
@@ -180,6 +183,7 @@ export const CatalogPanel: React.FC<Props> = ({ session }) => {
         retailPkr: prev[0]?.retailPkr ?? '0',
         wholesalePkr: prev[0]?.wholesalePkr ?? '0',
         reorderLevel: prev[0]?.reorderLevel ?? 2,
+        openingStockQty: 0,
         isActive: true,
         hasMovements: false,
       },
@@ -211,6 +215,7 @@ export const CatalogPanel: React.FC<Props> = ({ session }) => {
         retailPricePaisa: retail,
         wholesalePricePaisa: wholesale,
         reorderLevel: v.reorderLevel,
+        openingStockQty: v.id ? undefined : v.openingStockQty,
         isActive: v.isActive,
       });
     }
@@ -596,6 +601,18 @@ export const CatalogPanel: React.FC<Props> = ({ session }) => {
                   )}
                 </div>
 
+                <div className="grid grid-cols-12 gap-2 px-2 pb-1 text-[10px] font-semibold uppercase text-stone-400">
+                  <div className="col-span-3">SKU</div>
+                  <div className="col-span-1">Size</div>
+                  <div className="col-span-1">Colour</div>
+                  {canViewCost && <div className="col-span-1">Cost</div>}
+                  <div className={canViewCost ? 'col-span-2' : 'col-span-3'}>Retail</div>
+                  <div className="col-span-1">Wholesale</div>
+                  <div className="col-span-1">Reorder</div>
+                  <div className="col-span-1">Stock ({session.locationCode})</div>
+                  <div className="col-span-1 text-right">Active</div>
+                </div>
+
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                   {variants.map((v, idx) => (
                     <div
@@ -652,7 +669,7 @@ export const CatalogPanel: React.FC<Props> = ({ session }) => {
                             prev.map((row, i) => (i === idx ? { ...row, colour: e.target.value } : row)),
                           )
                         }
-                        className="col-span-2 rounded bg-stone-900 border border-stone-700 px-2 py-1.5 text-stone-100"
+                        className="col-span-1 rounded bg-stone-900 border border-stone-700 px-2 py-1.5 text-stone-100"
                       />
                       {canViewCost && (
                         <input
@@ -720,6 +737,27 @@ export const CatalogPanel: React.FC<Props> = ({ session }) => {
                           )
                         }
                         className="col-span-1 rounded bg-stone-900 border border-stone-700 px-2 py-1.5 text-stone-100"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        disabled={!canManage || Boolean(v.id)}
+                        title={
+                          v.id
+                            ? 'Existing variant stock is updated via Inventory → Stock Adjustment'
+                            : `Opening stock at ${session.locationCode}`
+                        }
+                        value={v.openingStockQty}
+                        onChange={(e) =>
+                          setVariants((prev) =>
+                            prev.map((row, i) =>
+                              i === idx
+                                ? { ...row, openingStockQty: Math.max(0, Number.parseInt(e.target.value, 10) || 0) }
+                                : row,
+                            ),
+                          )
+                        }
+                        className="col-span-1 rounded bg-stone-900 border border-stone-700 px-2 py-1.5 text-stone-100 disabled:opacity-60"
                       />
                       <div className="col-span-1 flex items-center justify-end gap-1">
                         <input

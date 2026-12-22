@@ -113,6 +113,7 @@ fn phase7_branch_catalog_cross_stock_and_delivery_verification() {
                 retail_price_paisa: 1_500_000,
                 wholesale_price_paisa: 1_200_000,
                 reorder_level: 2,
+                opening_stock_qty: None,
                 is_active: true,
             }],
         },
@@ -189,12 +190,14 @@ fn phase7_branch_catalog_cross_stock_and_delivery_verification() {
                 retail_price_paisa: 300_000,
                 wholesale_price_paisa: 240_000,
                 reorder_level: 3,
+                opening_stock_qty: Some(4),
                 is_active: true,
             }],
         },
     )
     .unwrap();
     assert_eq!(own_product.origin_location_id.as_deref(), Some(outlet1_id.as_str()));
+    assert_eq!(own_product.variants[0].total_on_hand, 4);
 
     let own_page = list_products(
         &conn,

@@ -77,6 +77,7 @@ fn phase5_dashboard_reports_settings_and_encrypted_backup() {
                 retail_price_paisa: 1_000_000,
                 wholesale_price_paisa: 800_000,
                 reorder_level: 2,
+                opening_stock_qty: None,
                 is_active: true,
             }],
         },

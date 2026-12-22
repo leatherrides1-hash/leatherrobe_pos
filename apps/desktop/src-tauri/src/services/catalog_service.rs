@@ -13,6 +13,7 @@ use crate::services::common::{
     check_money, escape_like, has_perm, like_terms, page_bounds, require_text, to_json, MAX_QTY,
     VARIANT_SEARCH_PARAMS, VARIANT_SEARCH_SQL,
 };
+use crate::services::inventory_service::{apply_movement, movement_types, MovementInput, StockBucket};
 
 // ---------------------------------------------------------------------------------------------
 // Categories
@@ -257,6 +258,8 @@ pub struct VariantInput {
     pub retail_price_paisa: i64,
     pub wholesale_price_paisa: i64,
     pub reorder_level: i64,
+    #[serde(default)]
+    pub opening_stock_qty: Option<i64>,
     pub is_active: bool,
 }
 
@@ -308,6 +311,7 @@ struct NormalizedVariant {
     retail: i64,
     wholesale: i64,
     reorder: i64,
+    opening_qty: i64,
     is_active: bool,
 }
 
@@ -618,6 +622,12 @@ pub fn save_product(
                 "Reorder level must be between 0 and {MAX_QTY}"
             )));
         }
+        let opening_qty = v.opening_stock_qty.unwrap_or(0);
+        if !(0..=MAX_QTY).contains(&opening_qty) {
+            return Err(AppError::Validation(format!(
+                "Opening stock must be between 0 and {MAX_QTY}"
+            )));
+        }
         if v.id.is_none() && v.cost_price_paisa.is_none() {
             return Err(AppError::Validation(format!("Cost price is required for new SKU {sku}")));
         }
@@ -638,6 +648,7 @@ pub fn save_product(
             retail: v.retail_price_paisa,
             wholesale: v.wholesale_price_paisa,
             reorder: v.reorder_level,
+            opening_qty,
             is_active: v.is_active,
         });
     }
@@ -728,13 +739,14 @@ pub fn save_product(
         match v.id.as_deref() {
             None => {
                 let cost = v.cost.unwrap_or(0);
+                let variant_id = new_id();
                 tx.execute(
                     "INSERT INTO product_variants (
                         id, product_id, sku, size, colour, cost_price_paisa, retail_price_paisa,
                         wholesale_price_paisa, reorder_level, is_active, created_at, updated_at, version
                      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, 1)",
                     params![
-                        new_id(),
+                        variant_id,
                         product_id,
                         v.sku,
                         v.size,
@@ -747,6 +759,26 @@ pub fn save_product(
                         now
                     ],
                 )?;
+                if v.opening_qty > 0 {
+                    apply_movement(
+                        &tx,
+                        &MovementInput {
+                            location_id: &ctx.location_id,
+                            variant_id: &variant_id,
+                            bucket: StockBucket::OnHand,
+                            movement_type: movement_types::OPENING,
+                            qty_delta: v.opening_qty,
+                            unit_cost_paisa: cost,
+                            reference_type: "PRODUCT_OPENING",
+                            reference_id: &product_id,
+                            reference_no: &v.sku,
+                            notes: "Opening stock entered with product",
+                            created_by: &ctx.user_id,
+                            device_id,
+                            allow_negative: false,
+                        },
+                    )?;
+                }
             }
             Some(vid) => {
                 let existing: Option<(String, String)> = tx

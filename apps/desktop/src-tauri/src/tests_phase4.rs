@@ -123,6 +123,7 @@ fn phase4_production_employees_customers_returns_expenses_and_digital() {
                     retail_price_paisa: 2_000_000,
                     wholesale_price_paisa: 1_600_000,
                     reorder_level: 2,
+                    opening_stock_qty: None,
                     is_active: true,
                 },
                 VariantInput {
@@ -134,6 +135,7 @@ fn phase4_production_employees_customers_returns_expenses_and_digital() {
                     retail_price_paisa: 2_500_000,
                     wholesale_price_paisa: 2_000_000,
                     reorder_level: 2,
+                    opening_stock_qty: None,
                     is_active: true,
                 },
             ],

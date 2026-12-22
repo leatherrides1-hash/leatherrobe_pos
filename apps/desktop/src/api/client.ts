@@ -269,6 +269,7 @@ export const api = {
         retailPricePaisa: number;
         wholesalePricePaisa: number;
         reorderLevel: number;
+        openingStockQty?: number;
         isActive: boolean;
       }[];
     },

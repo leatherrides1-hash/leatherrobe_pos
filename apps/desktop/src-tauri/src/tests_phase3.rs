@@ -193,6 +193,7 @@ fn phase3_pos_checkout_payments_receipts_and_cash_sessions() {
                     retail_price_paisa: 250_000,
                     wholesale_price_paisa: 200_000,
                     reorder_level: 2,
+                    opening_stock_qty: None,
                     is_active: true,
                 },
                 VariantInput {
@@ -204,6 +205,7 @@ fn phase3_pos_checkout_payments_receipts_and_cash_sessions() {
                     retail_price_paisa: 100_000,
                     wholesale_price_paisa: 80_000,
                     reorder_level: 1,
+                    opening_stock_qty: None,
                     is_active: true,
                 },
             ],

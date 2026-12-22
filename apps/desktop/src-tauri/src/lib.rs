@@ -458,6 +458,7 @@ mod tests {
                         retail_price_paisa: 2_500_000,
                         wholesale_price_paisa: 2_000_000,
                         reorder_level: 3,
+                        opening_stock_qty: None,
                         is_active: true,
                     },
                     VariantInput {
@@ -469,6 +470,7 @@ mod tests {
                         retail_price_paisa: 2_550_000,
                         wholesale_price_paisa: 2_050_000,
                         reorder_level: 2,
+                        opening_stock_qty: None,
                         is_active: true,
                     },
                 ],
@@ -500,6 +502,7 @@ mod tests {
                     retail_price_paisa: 200_000,
                     wholesale_price_paisa: 150_000,
                     reorder_level: 0,
+                    opening_stock_qty: None,
                     is_active: true,
                 }],
             },
