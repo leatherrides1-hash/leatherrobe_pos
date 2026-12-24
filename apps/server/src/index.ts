@@ -1,3 +1,4 @@
+import './env.js';
 import { Pool } from 'pg';
 import { buildServer } from './app.js';
 import { PgSyncStore } from './syncStore.js';
