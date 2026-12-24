@@ -51,6 +51,7 @@ export const SyncPanel: React.FC<Props> = ({ session }) => {
       const res = await api.runSyncNow(
         session.sessionToken,
         sharedSecret.trim() || undefined,
+        true,
       );
       setMessage(res.message);
       await loadData();

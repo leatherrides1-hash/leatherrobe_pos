@@ -256,13 +256,21 @@ pub fn resolve_sync_conflict(
 }
 
 /// Pushes pending/retryable outbox batches to the central Node.js server and pulls new remote events.
+/// When `force` is true (manual Sync Now), resets retry backoff so all FAILED items are retried immediately.
 pub fn run_sync_now(
     conn: &mut Connection,
     device_id: &str,
     session_token: &str,
     shared_secret: Option<String>,
+    force: Option<bool>,
 ) -> AppResult<SyncRunResultDto> {
     let _ctx = require_permission(conn, session_token, "sync.manage")?;
+    if force.unwrap_or(false) {
+        conn.execute(
+            "UPDATE sync_outbox SET next_retry_at = NULL WHERE status = 'FAILED'",
+            [],
+        )?;
+    }
     sync_cycle(conn, device_id, shared_secret.as_deref())
 }
 

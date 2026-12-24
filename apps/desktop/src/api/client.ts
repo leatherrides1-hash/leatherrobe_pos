@@ -734,6 +734,6 @@ export const api = {
     resolution: 'RESOLVED_SERVER' | 'RESOLVED_CLIENT',
   ) => call<void>('resolve_sync_conflict', { sessionToken, conflictId, resolution }),
 
-  runSyncNow: (sessionToken: string, sharedSecret?: string) =>
-    call<SyncRunResultDto>('run_sync_now', { sessionToken, sharedSecret }),
+  runSyncNow: (sessionToken: string, sharedSecret?: string, force?: boolean) =>
+    call<SyncRunResultDto>('run_sync_now', { sessionToken, sharedSecret, force }),
 };

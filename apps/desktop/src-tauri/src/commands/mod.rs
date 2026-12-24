@@ -1014,9 +1014,10 @@ pub fn run_sync_now(
     state: State<'_, DbState>,
     session_token: String,
     shared_secret: Option<String>,
+    force: Option<bool>,
 ) -> AppResult<SyncRunResultDto> {
     let mut conn = lock_conn(&state)?;
-    sync_service::run_sync_now(&mut conn, &state.device_id, &session_token, shared_secret)
+    sync_service::run_sync_now(&mut conn, &state.device_id, &session_token, shared_secret, force)
 }
 
 #[tauri::command]

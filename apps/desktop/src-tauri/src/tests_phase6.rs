@@ -135,7 +135,7 @@ fn phase6_offline_outbox_push_pull_and_conflicts() {
     sys.central_server_url = "http://127.0.0.1:59999".into();
     save_system_settings(&mut conn, &dev, &admin.session_token, sys.clone()).unwrap();
 
-    assert!(run_sync_now(&mut conn, &dev, &admin.session_token, None).is_err());
+    assert!(run_sync_now(&mut conn, &dev, &admin.session_token, None, None).is_err());
     let status_failed = get_sync_status(&conn, &admin.session_token).unwrap();
     assert!(status_failed.failed_count >= 3);
     assert!(status_failed.last_error.is_some());
@@ -194,7 +194,7 @@ fn phase6_offline_outbox_push_pull_and_conflicts() {
         }
     });
 
-    let sync_res = run_sync_now(&mut conn, &dev, &admin.session_token, None).unwrap();
+    let sync_res = run_sync_now(&mut conn, &dev, &admin.session_token, None, Some(true)).unwrap();
     handle.join().unwrap();
     assert!(sync_res.pushed_count >= 3);
     assert_eq!(sync_res.pulled_count, 1);
